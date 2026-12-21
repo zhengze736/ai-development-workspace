@@ -133,6 +133,18 @@ export class Store {
       mode: input.mode,
       ...(task.originId ? { originId: task.originId } : {}),
       ...(task.tracking ? { tracked: true } : {}),
+      ...(task.room
+        ? {
+            flow: 'room' as const,
+            members: [...new Set(task.room.rounds.flatMap((q) => q.calls.map((c) => c.provider)))],
+          }
+        : task.group
+          ? {
+              flow: 'group' as const,
+              localChecksOnly: task.group.choice.manual,
+              members: [...new Set(task.group.calls.map((c) => c.provider))],
+            }
+          : {}),
       ...(task.tracking?.orcaTask ? { orcaKey: task.tracking.orcaTask.key } : {}),
       provider: knownProvider(last?.provider ?? last?.conversation?.provider ?? input.provider),
       created,
@@ -171,6 +183,23 @@ export class Store {
       const task = this.task(row.id)
       const last = task.attempts.at(-1)
       task.status = 'interrupted'
+      for (const call of [
+        ...(task.group?.calls || []),
+        ...(task.room?.rounds.flatMap((x) => x.calls) || []),
+      ]) {
+        if (call.state === 'working' || call.state === 'queued') {
+          call.state = 'unknown'
+          call.error = '上次执行中断，未自动发送。请先核对回执。'
+        }
+      }
+      if (task.group) {
+        task.group.waitFor = '上次执行中断。核对进程、文件和回执后再恢复。'
+        for (const phase of task.group.phases)
+          if (phase.state === 'running') {
+            phase.state = 'blocked'
+            phase.detail = '等待核对上次结果'
+          }
+      }
       if (last) {
         last.status = 'interrupted'
         last.end = Date.now()

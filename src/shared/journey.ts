@@ -14,7 +14,7 @@ export type JourneyDraft = {
   entries: string[]
   build?: Script
   test?: Script
-  root: 'dist' | 'site' | '.'
+  root: 'dist' | 'build' | 'site' | '.'
   criteria: string[]
   scenario: string
   resources: string[]

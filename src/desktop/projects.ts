@@ -149,7 +149,13 @@ export class Projects {
     if (this.db.project(p.id).path !== p.path) throw Error('项目发生变化，请重新选择。')
   }
   forget(id: string) {
-    if (this.db.summaries().some((t) => t.projectId === id && active(t.status)))
+    if (
+      this.db
+        .summaries()
+        .some(
+          (t) => active(t.status) && (t.projectId === id || this.db.task(t.id).group?.plan.backendId === id),
+        )
+    )
       throw Error('请先暂停该项目的任务。')
     // Re-adding the same directory must never silently reactivate client access.
     for (const grant of this.db.list<import('../shared/client').Grant>('clientGrant'))
@@ -157,6 +163,9 @@ export class Projects {
     this.db.remove('autoLesson', id)
     for (const lesson of this.db.list<import('../shared/organize').Lesson>('pendingLesson'))
       if (lesson.projectId === id) this.db.remove('pendingLesson', lesson.taskId)
+    for (const link of this.db.list<import('../shared/coordination').GroupLink>('business'))
+      if ([link.projectId, link.backendId, link.designId, link.ueId].includes(id))
+        this.db.remove('business', link.projectId)
     this.db.remove('project', id)
   }
 }

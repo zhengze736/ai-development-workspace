@@ -112,8 +112,9 @@ export class OrcaBridge {
   private pending?: Promise<OrcaView>
   private ids = new Map<string, string>()
   private batch?: { at: number; result: Promise<OrcaView> }
+  private bin = ''
   constructor(
-    private bin = locate(),
+    private readonly configuredBin?: string,
     private run: Execute = execute,
   ) {}
   private async read(args: string[], retry = true): Promise<Data> {
@@ -149,6 +150,7 @@ export class OrcaBridge {
     return this.tasks(index.at)
   }
   workspaces() {
+    this.bin = this.configuredBin ?? locate()
     if (!this.pending) {
       this.latest = undefined
       this.batch = undefined

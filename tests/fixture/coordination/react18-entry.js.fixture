@@ -1,0 +1,9 @@
+import React,{useEffect,useState} from 'react'
+import {createRoot} from 'react-dom/client'
+import './style.less'
+function Page(){
+ const [data,set]=useState()
+ useEffect(()=>{fetch('/api/devices').then(r=>r.json()).then(set)},[])
+ return <main><h1>隔离设备测试 · React 18</h1><p>{window.location.hash}</p>{data&&<div>共 {data.total} 台，当前页 {data.items.length} 台</div>}</main>
+}
+createRoot(document.getElementById('app')).render(<Page/>)

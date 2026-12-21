@@ -568,7 +568,7 @@ export function TicketsPage() {
 function BuildRelease({ project }: { project: Project }) {
   const { state, refresh, modal, toast, nav } = useApp()
   const ready = state.tasks.filter(
-    (t) => t.projectId === project.id && t.status === 'accepted' && t.mode === 'develop',
+    (t) => t.projectId === project.id && t.status === 'accepted' && !t.flow && t.mode === 'develop',
   )
   const [id, pick] = useState(ready.find((r) => r.id === nav.resources?.[0])?.id || ready[0]?.id || '')
   const [folder, dir] = useState<PublishInput['folder']>(project.starter === 'html' ? 'site' : 'dist')
@@ -767,7 +767,7 @@ export function DeliveryPage() {
   const { id, project, select } = useProject()
   const { state, modal, go } = useApp()
   const ready = state.tasks.filter(
-    (t) => t.projectId === id && t.mode === 'develop' && t.status === 'accepted',
+    (t) => t.projectId === id && !t.flow && t.mode === 'develop' && t.status === 'accepted',
   )
   const items = state.releases.filter((t) => t.projectId === id)
   return (

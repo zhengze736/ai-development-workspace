@@ -454,7 +454,11 @@ function DeepSeekExtension() {
     </div>
   )
 }
+import { lazy as lazyCo, Suspense as CoBoundary } from 'react'
+const Quota = lazyCo(() => import('./coordination').then((m) => ({ default: m.Quota })))
+const OneClick = lazyCo(() => import('./coordination').then((m) => ({ default: m.OneClick })))
 export function Settings() {
+  const co = useApp()
   const { state: s, refresh, toast, ask, tryRun, nav, draft, updateDraft } = useApp()
   const [tab, setTab] = useState<string>(nav.id === 'intelligence' ? 'intelligence' : 'providers'),
     [p, choose] = useState<Provider>(
@@ -561,6 +565,18 @@ export function Settings() {
     <>
       <Title text="AI 与设置" description={product + '  ·  v' + s.version}>
         <UpdateButton />
+        <button
+          className="btn"
+          onClick={() =>
+            co.modal(
+              <CoBoundary fallback={null}>
+                <Quota />
+              </CoBoundary>,
+            )
+          }
+        >
+          协作用量
+        </button>
         <button className="btn" onClick={() => tryRun(() => call('openMore', { kind: 'manual' }))}>
           <BookOpen size={15} />
           操作手册
@@ -612,6 +628,9 @@ export function Settings() {
           </div>
           <Section title={providers[p]} action={<span className="tag">{info.version || '本机接口'}</span>}>
             <div className="settings engine-form">
+              <CoBoundary fallback={null}>
+                <OneClick provider={p} />
+              </CoBoundary>
               <div className="flex">
                 <span
                   className={

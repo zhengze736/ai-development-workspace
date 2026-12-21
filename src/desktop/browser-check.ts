@@ -1,4 +1,5 @@
 import type { Project } from '../shared/model'
+import type { Bridge } from './local-service'
 import { BrowserWindow, session } from 'electron'
 import { join, extname } from 'node:path'
 import { createServer } from 'node:http'
@@ -15,7 +16,7 @@ function projectEntry(project: Project) {
   if (!['html', 'react', 'vue'].includes(project.starter || '')) throw Error('请使用已有项目的开发服务。')
   return safeChild(project.path, project.starter === 'html' ? 'site' : 'dist')
 }
-async function pageServer(root: string, allowed?: Map<string, string>) {
+async function pageServer(root: string, allowed?: Map<string, string>, bridge?: Bridge) {
   const mime = viewTypes
   const server = createServer(async (req, res) => {
     try {
@@ -24,11 +25,25 @@ async function pageServer(root: string, allowed?: Map<string, string>) {
         !address ||
         typeof address === 'string' ||
         req.headers.host !== '127.0.0.1:' + address.port ||
-        req.method !== 'GET'
+        !req.url?.startsWith('/') ||
+        req.url.startsWith('//')
       )
         throw Error()
-      const name =
+      if (bridge?.matches(req.url)) {
+        await bridge.forward(req, res)
+        return
+      }
+      if (req.method !== 'GET') throw Error()
+      let name =
         decodeURIComponent(new URL(req.url || '/', 'http://localhost').pathname.slice(1)) || 'index.html'
+      if (
+        bridge &&
+        allowed &&
+        !allowed.has(name) &&
+        req.headers['sec-fetch-dest'] === 'document' &&
+        !extname(name)
+      )
+        name = 'index.html'
       if (allowed && !allowed.has(name)) throw Error()
       const type = mime[extname(name).toLowerCase()]
       if (!type || name.split('/').some((x) => sensitive(x) || excluded(x))) throw Error()
@@ -63,20 +78,37 @@ async function pageServer(root: string, allowed?: Map<string, string>) {
     },
   }
 }
-export const browserCheck: Capture = async (task, a, signal) => {
+function bindBridge(part: Electron.Session, origin: string, bridge?: Bridge) {
+  if (!bridge) return
+  part.webRequest.onBeforeSendHeaders((d, cb) => {
+    const u = new URL(d.url)
+    if (u.origin === origin && bridge.matches(u.pathname)) d.requestHeaders['X-ADW-Preview'] = bridge.token
+    cb({ requestHeaders: d.requestHeaders })
+  })
+}
+export const browserCheck: Capture = (task, a, signal) => inspectPage(task, a, signal)
+export async function inspectPage(
+  task: Parameters<Capture>[0],
+  a: Parameters<Capture>[1],
+  signal: AbortSignal,
+  bridge?: Bridge,
+  dimensions = [1440, 900],
+  captureName = '网页检查.png',
+): ReturnType<Capture> {
   const { url, text } = task.input.page || { url: '项目首页', text: '' }
   const bundle = task.journey ? await viewFiles(task, signal) : undefined
   const local = bundle
-    ? await pageServer(bundle.root, bundle.hashes)
+    ? await pageServer(bundle.root, bundle.hashes, bridge)
     : url === '项目首页'
       ? await pageServer(projectEntry(task.project))
       : undefined
-  const entry = local?.url || pageURL(url)
+  const entry = local ? new URL(bridge?.path || '/', local.url).href : pageURL(url)
   const origin = new URL(entry).origin
   const part = session.fromPartition('page-check-' + randomUUID(), { cache: false })
   part.setPermissionRequestHandler((_wc, _perm, callback) => callback(false))
   part.setPermissionCheckHandler(() => false)
   part.on('will-download', (e) => e.preventDefault())
+  bindBridge(part, origin, bridge)
   let code = 0
   part.webRequest.onBeforeRequest((d, cb) => {
     const u = new URL(d.url)
@@ -86,8 +118,8 @@ export const browserCheck: Capture = async (task, a, signal) => {
     if (d.resourceType === 'mainFrame') code = d.statusCode
   })
   const win = new BrowserWindow({
-    width: 1440,
-    height: 900,
+    width: dimensions[0],
+    height: dimensions[1],
     useContentSize: true,
     show: false,
     webPreferences: {
@@ -169,7 +201,22 @@ export const browserCheck: Capture = async (task, a, signal) => {
       }
     const screenshot = await wc.capturePage()
     if (screenshot.isEmpty()) throw Error('未获取到页面截图。')
-    await fs.writeFile(safeChild(a.dir, '网页检查.png'), screenshot.toPNG())
+    if (bridge) {
+      const overflow = await wc.executeJavaScript(
+        'document.documentElement.scrollWidth > window.innerWidth + 2',
+      )
+      if (overflow) {
+        matched = false
+        details.push('显示区域存在横向溢出')
+      }
+      const calls = bridge.traces.filter((t) => t.status >= 200 && t.status < 300)
+      if (!calls.length || bridge.traces.some((t) => t.status === 502)) {
+        matched = false
+        details.push('未验证实际本机接口请求或转发失败。')
+      }
+      details.push('本机服务回执 ' + calls.length + ' 次')
+    }
+    await fs.writeFile(safeChild(a.dir, captureName), screenshot.toPNG())
     const passed = matched && code >= 200 && code < 300 && new URL(wc.getURL()).origin === origin
     return {
       kind: 'page',
@@ -186,7 +233,7 @@ export const browserCheck: Capture = async (task, a, signal) => {
           '「' +
           text +
           '」。仅核对本机页面文字与截图。',
-      image: join(a.dir, '网页检查.png'),
+      image: join(a.dir, captureName),
     }
   } finally {
     signal.removeEventListener('abort', close)
@@ -202,6 +249,7 @@ export async function previewProject(
   parent: BrowserWindow,
   isolated: boolean,
   bundle?: Awaited<ReturnType<typeof viewFiles>>,
+  bridge?: Bridge,
 ) {
   const root = bundle?.root || projectEntry(project)
   const path = safeChild(root, 'index.html')
@@ -212,7 +260,7 @@ export async function previewProject(
       .catch(() => false))
   )
     throw Error('未找到首页。React、Vue 工程请先运行 build 检查生成 dist。')
-  const source = await pageServer(root, bundle?.hashes)
+  const source = await pageServer(root, bundle?.hashes, bridge)
   const part = session.fromPartition('preview-' + randomUUID(), { cache: false })
   part.setPermissionRequestHandler((_wc, _perm, cb) => cb(false))
   part.setPermissionCheckHandler(() => false)
@@ -223,6 +271,7 @@ export async function previewProject(
         !d.url.startsWith(source.url) && !(d.resourceType === 'image' && d.url.startsWith('data:image/')),
     }),
   )
+  bindBridge(part, new URL(source.url).origin, bridge)
   const page = new BrowserWindow({
     parent,
     width: 1210,
@@ -246,10 +295,11 @@ export async function previewProject(
   })
   page.once('closed', () => {
     source.close()
+    bridge?.stop()
     void part.closeAllConnections()
   })
   try {
-    await page.loadURL(source.url)
+    await page.loadURL(new URL(bridge?.path || '/', source.url).href)
     if (!isolated) page.show()
   } catch (e) {
     page.destroy()

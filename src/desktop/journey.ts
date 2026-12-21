@@ -79,7 +79,7 @@ export function planningPrompt(d: JourneyDraft) {
 }
 
 // Git only returns names. Changes outside the chosen folder are never requested.
-async function dirty(project: Project) {
+export async function dirty(project: Project) {
   if (project.vcs !== 'Git') return []
   const call = (args: string[]) =>
     command(
@@ -183,7 +183,9 @@ export async function inspectJourney(
   if (build) checkScript(project, build.name, build.fingerprint)
   const has = (f: string) => existsSync(safeChild(project.path, f))
   const root = build
-    ? 'dist'
+    ? /\b(?:craco|react-scripts)\s+build\b/.test(build.body)
+      ? 'build'
+      : 'dist'
     : has('site/index.html')
       ? 'site'
       : has('index.html') && !has('package.json')
@@ -191,7 +193,7 @@ export async function inspectJourney(
         : undefined
   if (input.script === 'test' && !scripts.find((s) => s.name === 'test'))
     throw Error('当前工程没有 test 脚本。')
-  if (!root || (root === 'dist' && !has('index.html') && !has('src')))
+  if (!root || ((root === 'dist' || root === 'build') && !has('index.html') && !has('src')))
     throw Error(
       '请选择前端根目录。当前支持构建到 dist 的工程，或带 index.html 的静态站点。其他项目可使用原有任务。',
     )
@@ -293,7 +295,7 @@ export async function assertBase(p: Project, j: Journey, snap: Snapshot, expecte
   if (expected === j.baseline && JSON.stringify(await dirty(p)) !== JSON.stringify(j.protectedFiles))
     throw Error('Git 工作区状态已变化，请重新生成计划。')
   for (const s of [j.build, j.test]) if (s) checkScript(p, s.name, s.fingerprint)
-  if (j.root === 'dist') safeChild(p.path, 'dist')
+  if (j.root === 'dist' || j.root === 'build') safeChild(p.path, j.root)
 }
 export function executionRules(plan: Journey) {
   return [

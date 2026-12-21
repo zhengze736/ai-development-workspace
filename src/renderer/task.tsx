@@ -1,4 +1,5 @@
 import { lazy as lazyJourney } from 'react'
+const Coordination = lazyJourney(() => import('./coordination').then((m) => ({ default: m.Coordination })))
 const JourneyStatus = lazyJourney(() => import('./journey').then((m) => ({ default: m.JourneyStatus })))
 import { Transcript, PrepareReview, Reply } from './conversation'
 import { lazy, Suspense } from 'react'
@@ -560,6 +561,12 @@ export function TaskView() {
   }, [load])
   if (!task) return <div className="loading">正在读取任务…</div>
   if (task.tracking) return <TrackedTask task={task} />
+  if (task.group || task.room)
+    return (
+      <Suspense fallback={<div className="loading">读取协作记录…</div>}>
+        <Coordination task={task} load={load} />
+      </Suspense>
+    )
   const t = task
   const a = t.attempts[(round || t.attempts.length) - 1]
   const working = active(t.status)

@@ -40,7 +40,7 @@ import { active, labels, type State, type Input, type Kind } from '../shared/mod
 import {
   AppContext,
   stamp,
-  taskClientName,
+  summaryClientLabel,
   Dialog,
   call,
   useApp,
@@ -152,7 +152,7 @@ function Finder() {
     })),
     ...state.tasks.map((t) => ({
       text: t.title,
-      desc: ['任务', taskClientName(t.provider), t.project, stamp(t.updated, true)].join(' · '),
+      desc: ['任务', summaryClientLabel(t), t.project, stamp(t.updated, true)].join(' · '),
       target: { screen: 'task' as const, id: t.id },
     })),
     ...(catalog

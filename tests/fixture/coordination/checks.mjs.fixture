@@ -1,0 +1,31 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {spawn} from 'node:child_process'
+import {createServer} from 'node:net'
+import {once} from 'node:events'
+import {setTimeout as delay} from 'node:timers/promises'
+test('真实本机测试服务，筛选分页、失败保留、重复删除与重置', async()=>{
+ const probe=createServer()
+ probe.listen(0,'127.0.0.1')
+ await once(probe,'listening')
+ const port=probe.address().port
+ await new Promise(r=>probe.close(r))
+ const server=spawn(process.execPath,['src/server.mjs'],{env:{...process.env,HOST:'127.0.0.1',PORT:String(port),ADW_SERVICE_ID:'isolation',ADW_LOCAL_TEST:'1'},windowsHide:true})
+ try{
+  const api='http://127.0.0.1:'+port+'/api/'
+  for(let i=0;i<50;i++){try{const resp=await fetch(api+'health');assert.deepEqual(await resp.json(),{test:true,adwServiceId:'isolation'});break}catch{await delay(60)}}
+  const east=async()=>await(await fetch(api+'devices?area='+encodeURIComponent('东区')+'&page=2')).json()
+  const remove=id=>fetch(api+'devices/'+id,{method:'DELETE'})
+  const all=await (await fetch(api+'devices')).json()
+  assert.equal(all.total,13)
+  assert.equal(all.items.length,10)
+  assert.equal((await east()).items[0].id,'D11')
+  assert.equal((await remove('D12')).status,403)
+  assert.equal((await remove('D11')).status,200)
+  assert.equal((await east()).total,10)
+  assert.equal((await remove('D11')).status,404)
+  assert.equal((await east()).total,10)
+  const west=await(await fetch(api+'devices?area='+encodeURIComponent('西区'))).json()
+  assert.equal(west.total,2)
+ }finally{server.kill()}
+})

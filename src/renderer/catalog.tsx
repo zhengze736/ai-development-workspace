@@ -213,6 +213,8 @@ export function ScanButton() {
     </button>
   )
 }
+import { lazy as lazyCo, Suspense as CoBoundary } from 'react'
+const ToolAccess = lazyCo(() => import('./station').then((m) => ({ default: m.ToolAccess })))
 export function CapabilityCenter() {
   const { catalog, scanPending, scanIssue, modal, nav, tryRun } = useApp()
   const [query, set] = useState(''),
@@ -270,6 +272,9 @@ export function CapabilityCenter() {
             : undefined
         }
       >
+        <CoBoundary fallback={null}>
+          <ToolAccess />
+        </CoBoundary>
         <ScanButton />
         <button className="btn" onClick={() => modal(<ExportSelection />)}>
           <Upload size={15} />

@@ -1,4 +1,8 @@
 import { lazy as lazyJourney, Suspense as JourneyBoundary } from 'react'
+const CrewEntry = lazyJourney(() => import('./coordination').then((m) => ({ default: m.CrewEntry })))
+const LinkTeam = lazyJourney(() => import('./coordination').then((m) => ({ default: m.LinkTeam })))
+const ToolAccess = lazyJourney(() => import('./station').then((m) => ({ default: m.ToolAccess })))
+import { Layers } from 'lucide-react'
 const JourneyButton = lazyJourney(() => import('./journey').then((m) => ({ default: m.JourneyButton })))
 import { MatchPanel } from './matching'
 import { uniqueChoices } from '../shared/catalog'
@@ -55,8 +59,8 @@ import {
   stamp,
   call,
   StatusTag,
-  TaskClient,
-  taskClientName,
+  SummaryClient,
+  summaryClientLabel,
   Open,
   Path,
   Title,
@@ -91,7 +95,8 @@ export function TaskRows({ items }: { items: Summary[] }) {
                 <strong className="truncate" title={t.title}>
                   {t.title}
                 </strong>
-                <TaskClient provider={t.provider} />
+                {t.flow && <small className="muted">{t.flow === 'room' ? '讨论' : '联合任务'}</small>}
+                <SummaryClient task={t} />
               </span>
               <small>
                 {t.project} · {t.deletedAt ? '删除于 ' + stamp(t.deletedAt, true) : stamp(t.updated, true)}
@@ -694,6 +699,11 @@ function Composer() {
         }}
       />
       <TaskSelectors />
+      {project && (
+        <JourneyBoundary fallback={null}>
+          <CrewEntry input={draft} project={project} />
+        </JourneyBoundary>
+      )}
       {!plain && (
         <MatchPanel
           project={project}
@@ -891,6 +901,9 @@ export function Home() {
     <>
       <Title text="工作台" description="选用团队经验和组件，交给本地 AI 开发，按实际结果验收">
         <ClientButton />
+        <JourneyBoundary fallback={null}>
+          <ToolAccess />
+        </JourneyBoundary>
         <LinkCodex />
         <AddProjectButton />
       </Title>
@@ -909,7 +922,7 @@ export function Home() {
             {focus.project} · {focus.title}
           </span>
           <span className="spacer" />
-          <TaskClient provider={focus.provider} />
+          <SummaryClient task={focus} />
           <ChevronRight size={16} />
         </button>
       )}
@@ -1041,7 +1054,7 @@ export function Projects() {
   )
 }
 export function ProjectView() {
-  const { state, nav, ask, go, refresh, updateDraft, tryRun, toast } = useApp()
+  const { state, nav, ask, go, refresh, updateDraft, tryRun, toast, modal } = useApp()
   const p = state.projects.find((x) => x.id === nav.id)
   const [scripts, set] = useState<Script[]>([])
   useEffect(() => {
@@ -1053,6 +1066,19 @@ export function ProjectView() {
     <>
       <Title text={p.name} description={<Path path={p.path} />}>
         <Open target={{ kind: 'project', id: p.id }} />
+        <button
+          className="btn"
+          onClick={() =>
+            modal(
+              <JourneyBoundary fallback={<span>正在打开…</span>}>
+                <LinkTeam p={p} />
+              </JourneyBoundary>,
+            )
+          }
+        >
+          <Layers size={15} />
+          关联工程
+        </button>
         <button
           className="btn primary"
           onClick={() => {
@@ -1195,8 +1221,15 @@ export function TaskList({ review = false }: { review?: boolean }) {
   const hits = (trash ? state.trash : state.tasks).filter((t) => {
     if (!trash && !matchesStatus(t)) return false
     if (!terms[0]) return true
-    const client = t.provider ? providers[t.provider] : taskClientName(t.provider)
-    const searchable = [t.title, t.project, client, t.provider === 'antigravity' ? '反重力' : '']
+    const channels = t.localChecksOnly ? [] : t.members?.length ? t.members : t.provider ? [t.provider] : []
+    const searchable = [
+      t.title,
+      t.project,
+      summaryClientLabel(t),
+      ...channels.map((p) => providers[p]),
+      channels.includes('antigravity') ? '反重力' : '',
+      t.flow === 'group' ? '跨工程协作 联合任务' : t.flow === 'room' ? '多人讨论' : '',
+    ]
       .join(' ')
       .toLowerCase()
     return terms.every((term) => searchable.includes(term))

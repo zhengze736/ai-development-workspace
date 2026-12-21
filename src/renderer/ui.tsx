@@ -27,6 +27,7 @@ import {
   statuses,
   type Status,
   type State,
+  type Summary,
   type OpenTarget,
   type Kind,
   type Resource,
@@ -37,6 +38,19 @@ import { providers, type Provider } from '../shared/workspace'
 export const taskClientName = (provider?: Provider) =>
   provider === 'deepseek' ? 'DeepSeek' : provider ? providers[provider] : '客户端未记录'
 
+export function summaryClientLabel(t: Summary) {
+  if (t.localChecksOnly) return '仅本机'
+  return t.members?.length ? t.members.map(taskClientName).join(' / ') : taskClientName(t.provider)
+}
+export function SummaryClient({ task: t }: { task: Summary }) {
+  if (!t.localChecksOnly && !t.members?.length) return <TaskClient provider={t.provider} />
+  const label = summaryClientLabel(t)
+  return (
+    <span className="task-client co-member-summary" title={label}>
+      {label}
+    </span>
+  )
+}
 export function TaskClient({ provider }: { provider?: Provider }) {
   return (
     <span

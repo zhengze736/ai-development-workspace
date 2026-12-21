@@ -1,0 +1,9 @@
+import {useState,useEffect} from 'react'
+import {DataTable} from '@visual-customizer/widgets-react'
+import '@visual-customizer/widgets-react/styles.css'
+type Device={id:string;name:string;area:string;alarms:number}
+export default function App(){
+ const [items,set]=useState<Device[]>([])
+ useEffect(()=>{void fetch('/api/devices').then(r=>r.json()).then(d=>set(d.items))},[])
+ return <main><h1>设备异常清单</h1><p>本机验收示例数据</p><DataTable title="设备清单" rows={items} searchable={false} columns={[{key:'id',label:'编号'},{key:'name',label:'设备名称'},{key:'area',label:'区域'}]}/></main>
+}

@@ -51,7 +51,13 @@ import { validateRequirements, reuseChecks } from './reuse'
 import { verifyLinks } from '../shared/assets'
 import { type Capture, checkScript, runScript, validateInput, missing, imageDigest } from './checks'
 
-type Activity = { controller: AbortController; project: Project; promise: Promise<void>; task: Task }
+type Activity = {
+  related?: Project[]
+  controller: AbortController
+  project: Project
+  promise: Promise<void>
+  task: Task
+}
 export class Runner {
   live = new Map<string, Activity>()
   inspecting = new Set<string>()
@@ -62,8 +68,8 @@ export class Runner {
   other = new Set<Project>()
   private readonly permissionHome?: string
   readonly journeys = new JourneyBook(this)
-  executePlanning(spec: Parameters<RunTool>[0], signal: AbortSignal) {
-    return this.run({ ...spec, signal })
+  executePlanning(spec: Parameters<RunTool>[0], signal: AbortSignal, onPID?: (pid?: number) => void) {
+    return this.run({ ...spec, signal, onPID })
   }
   readonly center = new TaskCenter(this, (id) => this.notify(id))
   readonly approvals = new ApprovalInbox((id) => this.notify(id))
@@ -175,15 +181,60 @@ export class Runner {
     )
       throw Error('正在核实当前版本，请稍后再试。')
     for (const a of this.live.values())
-      if (within(a.project.path, p.path) || within(p.path, a.project.path))
+      if ([a.project, ...(a.related || [])].some((q) => within(q.path, p.path) || within(p.path, q.path)))
         throw Error('该项目或父子目录已有任务运行，请先暂停或等待结束。')
     for (const summary of this.db.summaries().filter((s) => s.status === 'interrupted')) {
       const prev = this.db.task(summary.id)
       if (
-        (within(prev.project.path, p.path) || within(p.path, prev.project.path)) &&
-        running(prev.attempts.at(-1)?.pid)
+        [prev.project.path, prev.group?.plan.back.path].some(
+          (root) => root && (within(root, p.path) || within(p.path, root)),
+        ) &&
+        (running(prev.attempts.at(-1)?.pid) ||
+          prev.group?.calls.some((c) => c.state === 'unknown' && running(c.pid)))
       )
         throw Error('上次记录的进程仍在运行。请先核对该进程，避免重复执行。')
+    }
+  }
+  reserve(t: Task, extra: Project[], work: (signal: AbortSignal) => Promise<void>) {
+    if (this.live.has(t.id)) throw Error('任务正在运行。')
+    for (const p of [t.project, ...extra]) this.guard(p, t.id)
+    const controller = new AbortController()
+    const entry: Activity = {
+      project: t.project,
+      related: extra,
+      controller,
+      task: t,
+      promise: Promise.resolve(),
+    }
+    this.live.set(t.id, entry)
+    try {
+      this.commit(t)
+    } catch (e) {
+      this.live.delete(t.id)
+      throw e
+    }
+    entry.promise = Promise.resolve()
+      .then(() => work(controller.signal))
+      .catch((e) => {
+        const a = t.attempts.at(-1)!
+        t.status = a.status = controller.signal.aborted ? 'paused' : 'blocked'
+        a.reason = controller.signal.aborted ? '已暂停。请核对本轮文件和回执。' : errorText(e)
+        if (t.group) t.group.waitFor = a.reason
+        a.end = Date.now()
+        this.commit(t)
+      })
+      .finally(() => {
+        this.live.delete(t.id)
+        this.notify(t.id)
+      })
+  }
+  async locked<T>(roots: Project[], work: () => Promise<T>) {
+    for (const p of roots) this.guard(p)
+    roots.forEach((p) => this.other.add(p))
+    try {
+      return await work()
+    } finally {
+      roots.forEach((p) => this.other.delete(p))
     }
   }
   private preflight(t: Task) {
@@ -296,6 +347,7 @@ export class Runner {
     selection?: Selection,
   ) {
     const t = this.db.task(id)
+    if (t.group || t.room) throw Error('请从协作详情继续。')
     if (t.tracking) throw Error('关联的对话请直接在 Codex 继续，工作台不会重复发送。')
     if (t.journey) {
       if (t.journey.manual && !recheck) throw Error('手动检查不会调用模型，请从需求重新生成计划。')
@@ -930,12 +982,14 @@ export class Runner {
     }
   }
   async requireAccepted(id: string) {
+    if (this.db.task(id).group) throw Error('跨工程结果请使用协作交付清单，不支持单个站点直接发布。')
     const result = await this.verify(id)
     if (this.db.task(id).status !== 'accepted') throw Error(result || '任务未通过验收。')
   }
   async verify(id: string, decision?: { accept: boolean; note: string }) {
     const t = this.db.task(id)
     const a = t.attempts.at(-1)!
+    if (t.group || t.room) throw Error('请在协作记录中核实对应版本。')
     if (!a) throw Error('请先发起本地复核。')
     if (active(t.status)) throw Error('请等待任务结束。')
     if (decision && t.status !== 'review') throw Error('此任务不在待复核状态。')

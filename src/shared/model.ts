@@ -92,6 +92,7 @@ export type Conversation = {
   warning?: string
 }
 export type Input = {
+  discussionId?: string
   requiredComponents?: import('./assets').Requirement[]
   clientRevision?: number
   autoOpenCodex?: boolean
@@ -190,6 +191,8 @@ export type CodexEntry = { id: string; title: string; updated: number }
 export type CodexTurn = { id: string; prompt: string; reply: string; completed: boolean; time?: number }
 export type CodexHistory = CodexEntry & { turns: CodexTurn[]; more: boolean }
 export type Task = {
+  room?: import('./coordination').Conference
+  group?: import('./coordination').GroupRun
   journey?: import('./journey').Journey
   tracking?: { threadId?: string; orcaTask?: import('./orca').OrcaTask }
   originId?: string
@@ -212,6 +215,9 @@ export type Summary = Pick<Task, 'id' | 'title' | 'status' | 'created' | 'update
   projectId: string
   originId?: string
   tracked?: boolean
+  flow?: 'room' | 'group'
+  members?: Provider[]
+  localChecksOnly?: boolean
   orcaKey?: string
   replyPending?: boolean
   deletedAt?: number
@@ -260,7 +266,9 @@ export type OpenTarget = {
   id?: string
   relative?: string
 }
-export type Commands = import('./journey').JourneyCommands &
+export type Commands = import('./station').ToolCommands &
+  import('./coordination').RoomCommands &
+  import('./journey').JourneyCommands &
   import('./organize').OrganizeCommands &
   import('./experience').ExperienceCommands &
   import('./assets').AssetCommands &

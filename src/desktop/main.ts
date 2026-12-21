@@ -8,7 +8,10 @@ import { changeExtension, extensionStatus } from './extension'
 import { readGuide } from './initialize'
 import { homedir } from 'node:os'
 import { validateSettings } from './providers'
-import { app, net, BrowserWindow, clipboard, dialog, ipcMain, session, shell } from 'electron'
+import { app, net, BrowserWindow, clipboard, dialog, ipcMain, session, shell, nativeImage } from 'electron'
+import { Station, software, clientSites } from './station'
+import type { AppKind } from '../shared/station'
+import { sampleScript } from './sketch-sample'
 import { join, resolve, dirname, basename } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { existsSync, readFileSync } from 'node:fs'
@@ -31,7 +34,8 @@ import { Assets } from './assets'
 import { Projects } from './projects'
 import { Runner } from './runner'
 import { detectEngine, validateCodex } from './processes'
-import { browserCheck, previewProject } from './browser-check'
+import { browserCheck, previewProject, inspectPage } from './browser-check'
+import { Portfolio } from './portfolio'
 import { errorText, safeChild, noLink, ensure, field, digest, readSmall } from './files'
 import type { Commands, OpenTarget, EngineInfo } from '../shared/model'
 import { active } from '../shared/model'
@@ -63,6 +67,7 @@ let changingVersion = false
 let teamSync: TeamSync
 let organizer: Organizer
 let installer: Installer
+let station: Station
 const selected = new Set<string>()
 function notify(id: string) {
   if (win && !win.isDestroyed() && !win.webContents.isDestroyed())
@@ -144,7 +149,31 @@ function register() {
   )
   organizer = new Organizer(runner, () => notify('organizer'))
   teamSync = new TeamSync(runner.lib, stateDir, () => runner.knowledge.memory.sources.map((s) => s.path))
+  station = new Station(
+    runner,
+    join(dirname(process.execPath), '..', 'Workspace-Tools'),
+    notify,
+    (bytes, general = false) => {
+      if (
+        bytes.length < 30 ||
+        !bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')) ||
+        (general
+          ? bytes.readUInt32BE(16) > 8192 ||
+            bytes.readUInt32BE(20) > 8192 ||
+            bytes.readUInt32BE(16) * bytes.readUInt32BE(20) > 24000000
+          : bytes.readUInt32BE(16) !== 512 || bytes.readUInt32BE(20) !== 512)
+      )
+        return false
+      const img = nativeImage.createFromBuffer(bytes)
+      return (
+        !img.isEmpty() &&
+        img.getSize().width === bytes.readUInt32BE(16) &&
+        img.getSize().height === bytes.readUInt32BE(20)
+      )
+    },
+  )
   const idle = () =>
+    !station.busy &&
     !organizer.busy &&
     !teamSync.busy &&
     !runner.live.size &&
@@ -159,7 +188,8 @@ function register() {
       .then(() => notify('updates'))
       .catch(() => notify('updates'))
   }
-  const orca = new OrcaBridge()
+  const orca = new OrcaBridge(isolated && process.env.ADW_ORCA_READ !== '1' ? '' : undefined)
+  const portfolio = new Portfolio(runner, notify, inspectPage)
   const assetBank = new Assets(runner.lib, store)
   const experience = new Experience(runner, assetBank)
   let selectedPreset: { path: string; hash: string } | undefined
@@ -505,7 +535,10 @@ function register() {
     async feedback(id) {
       const task = store.task(id)
       if (active(task.status)) throw Error('请等待任务结束。')
-      if (task.status === 'accepted') await runner.requireAccepted(id)
+      if (task.status === 'accepted' && task.group) {
+        const problems = await portfolio.verify(id, task.group.version)
+        if (problems.length) throw Error(problems.join('。'))
+      } else if (task.status === 'accepted') await runner.requireAccepted(id)
       return runner.team.receipt(store.task(id))
     },
     release: (data) => runner.delivery.build(data),
@@ -656,6 +689,86 @@ function register() {
       return openAntigravityDraft(text, store.get<string>('setting', 'antigravityApp'))
     },
     openConversation: ({ id, seq }) => runner.openConversation(id, seq),
+    appsStatus: () => station.status(),
+    appSite: async (kind) => {
+      const url = Object.hasOwn(software, kind)
+        ? software[kind as AppKind].url
+        : Object.hasOwn(clientSites, kind)
+          ? clientSites[kind as keyof typeof clientSites]
+          : null
+      if (!url) throw Error('未知安装入口。')
+      if (!isolated) await shell.openExternal(url)
+    },
+    async appPick(kind) {
+      const dir = kind === 'comfy'
+      const dialogResult = await dialog.showOpenDialog(win, {
+        title: dir ? '选择含 python_embeded 和 ComfyUI 的便携目录' : '选择本机应用程序',
+        properties: [dir ? 'openDirectory' : 'openFile'],
+        filters: dir ? [] : [{ name: '应用程序', extensions: ['exe'] }],
+      })
+      if (dialogResult.canceled || !dialogResult.filePaths[0]) return null
+      return station.pick(kind, dialogResult.filePaths[0])
+    },
+    appConnect: ({ kind, port }) => station.connect(kind, port),
+    appStart: ({ kind, sample, port }) => station.start(kind, sample, port),
+    appStop: () => station.stop(),
+    stationRun: (input) => station.run(input),
+    stationCancel: (id) => station.cancel(id),
+    stationRefresh: (id) => station.refresh(id),
+    async stationLocate({ id, how }) {
+      const row = station.get(id)
+      if (how === 'folder') {
+        if (!noLink(row.folder).isDirectory()) throw Error('成果目录已移动。')
+        if (!isolated) {
+          const err = await shell.openPath(row.folder)
+          if (err) throw Error(err)
+        }
+        return row.folder
+      }
+      if (how === 'copy' && row.kind === 'sketch') {
+        const script = safeChild(row.folder, 'verify-box.rb')
+        if (!row.link || digest(readSmall(script)) !== digest(sampleScript(id, row.link)))
+          throw Error('验证脚本已变化，请重新生成。')
+        const value = "load '" + script.replaceAll('\\', '/').replaceAll("'", "\\'") + "'"
+        clipboard.writeText(value)
+        return value
+      }
+      if (how === 'preview' && row.state === 'verified' && row.file === 'result.png') {
+        const file = safeChild(row.folder, row.file)
+        if (noLink(file).size > 16 * 1024 * 1024) throw Error('结果过大。')
+        const bytes = readFileSync(file)
+        if (digest(bytes) !== row.hash) throw Error('图片已变化。')
+        return 'data:image/png;base64,' + bytes.toString('base64')
+      }
+      throw Error('该成果暂不支持此操作。')
+    },
+    stationBind: ({ id, task }) => station.bind(id, task),
+    stationDevice: (data) => station.device(data),
+    stationScene: (data) => station.scene(data),
+    roomUsage: (q) => portfolio.meetings.usage(q),
+    roomContext: ({ id, role }) => portfolio.meetings.context(id, role),
+    roomRegression: (data) => portfolio.regression(data),
+    roomSetup: (id) => portfolio.meetings.setup(id),
+    saveTeam: (data) => portfolio.link(data),
+    roomQuota: (data) => portfolio.meetings.quota(data),
+    roomSend: (data) => portfolio.meetings.send(data),
+    roomStop: ({ id, callId }) => portfolio.meetings.stop(id, callId),
+    roomDecision: ({ id, choice }) => portfolio.meetings.decide(id, choice),
+    roomPlan: (input) => portfolio.plan(input),
+    roomAdvice: (token) => portfolio.advice(token),
+    roomDiscard: (token) => portfolio.discard(token),
+    roomStart: (c) => portfolio.start(c),
+    roomRecheck: (data) => portfolio.recheck(data),
+    roomPreview: (id) =>
+      portfolio.preview(id, (p, bundle, bridge) => previewProject(p, win, !!isolated, bundle, bridge)),
+    roomResolve: (data) => portfolio.resolve(data),
+    roomImage: ({ id, index }) => portfolio.image(id, index),
+    async roomJudge(data) {
+      await portfolio.judge(data)
+      if (data.accept && !store.task(data.id).group?.choice.manual) organizer.capture(data.id)
+    },
+    roomStages: ({ id, revision }) => portfolio.verify(id, revision),
+    roomReconcile: ({ id, note }) => portfolio.reconcile(id, note),
     journeyPlan: (data) => runner.journeys.prepare(data),
     journeySuggest: (token) => runner.journeys.suggest(token),
     journeyDiscard: (token) => runner.journeys.discard(token),
@@ -779,7 +892,7 @@ async function createWindow() {
       void dialog.showMessageBox(win, { message: '正在安装依赖、复核或生成交付，请完成后再退出。' })
       return
     }
-    if (!runner.live.size) return
+    if (!runner.live.size && !station.busy) return
     e.preventDefault()
     if (busy) return
     busy = true
@@ -790,11 +903,14 @@ async function createWindow() {
         defaultId: 0,
         cancelId: 0,
         message: '仍有任务正在运行',
-        detail: '暂停会中止当前进程，保留文件和记录。下次打开可继续核对。',
+        detail: station.busy
+          ? '将停止等待本机工具结果。外部应用可能仍在工作，请先核对队列，避免重复提交。'
+          : '暂停会中止当前进程，保留文件和记录。下次打开可继续核对。',
       })
       .then(async ({ response }) => {
         if (response === 1) {
           exiting = true
+          station.close()
           await runner.shutdown()
           win.close()
         }
@@ -868,6 +984,7 @@ else {
     })
   app.on('window-all-closed', () => app.quit())
   app.on('will-quit', () => {
+    station?.close()
     runner?.delivery.close()
     if (store) store.close()
   })

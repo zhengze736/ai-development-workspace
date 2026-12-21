@@ -229,7 +229,7 @@ export function OrcaPage() {
       >
         <button className="btn" disabled={busy} onClick={() => refresh((v) => v + 1)}>
           <RefreshCw size={15} className={busy ? 'spin' : ''} />
-          刷新清单
+          {error ? '一键连接' : '刷新清单'}
         </button>
       </Title>
       {busy && !data && (
@@ -239,7 +239,13 @@ export function OrcaPage() {
       )}
       {error && (
         <div className="panel">
-          <Empty icon={FolderGit2} title="暂时无法连接 Orca" detail={error}>
+          <Empty
+            icon={FolderGit2}
+            title="暂时无法连接 Orca"
+            detail={
+              error + ' 如未安装，请先通过公司提供的渠道安装并登录，再点一键连接。眼下仍可使用本机工程。'
+            }
+          >
             <button className="btn" onClick={() => go({ screen: 'projects' })}>
               查看本机项目
             </button>

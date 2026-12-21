@@ -286,11 +286,22 @@ export function KnowledgeSettings() {
                 >
                   自动查找
                 </button>
+                {!path && (
+                  <>
+                    <small>请自行安装后连接</small>
+                    <button
+                      className="bare accent"
+                      onClick={() => tryRun(() => call('appSite', obs ? 'obsidian' : 'codegraph'))}
+                    >
+                      去官网安装
+                    </button>
+                    <button className="btn" disabled={pending} onClick={check}>
+                      一键连接
+                    </button>
+                  </>
+                )}
                 {(!path || !obs) && (
-                  <button
-                    className={'btn ' + (!path ? 'primary' : '')}
-                    onClick={() => modal(<Install tool={key} />)}
-                  >
+                  <button className="bare muted" onClick={() => modal(<Install tool={key} />)}>
                     <Download size={15} />
                     {!obs && path ? '另装独立版' : '安装 ' + title}
                   </button>
