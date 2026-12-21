@@ -1,0 +1,505 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Optional runtime integration contracts and event evidence",
+  "$ref": "#/$defs/contract",
+  "$defs": {
+    "requirement": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contractId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+        },
+        "environment": {
+          "enum": [
+            "simulated",
+            "service",
+            "device"
+          ]
+        },
+        "claims": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "enum": [
+              "request.accepted",
+              "control.executed",
+              "ui.rendered",
+              "audio.capture",
+              "audio.playback.started",
+              "audio.playback.service-completed",
+              "audio.playback.ended"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "contractId",
+        "environment",
+        "claims"
+      ]
+    },
+    "contract": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+        },
+        "sdk": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "version": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "observedVersion": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "artifactFile": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          },
+          "required": [
+            "name",
+            "version"
+          ]
+        },
+        "owners": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "request": {
+              "enum": [
+                "browser",
+                "sdk",
+                "server",
+                "ue",
+                "none",
+                "unknown"
+              ]
+            },
+            "auth": {
+              "enum": [
+                "browser",
+                "sdk",
+                "server",
+                "ue",
+                "none",
+                "unknown"
+              ]
+            },
+            "capture": {
+              "enum": [
+                "browser",
+                "sdk",
+                "server",
+                "ue",
+                "none",
+                "unknown"
+              ]
+            },
+            "playback": {
+              "enum": [
+                "browser",
+                "sdk",
+                "server",
+                "ue",
+                "none",
+                "unknown"
+              ]
+            }
+          },
+          "required": [
+            "request",
+            "auth",
+            "capture",
+            "playback"
+          ]
+        },
+        "completion": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "ack": {
+              "enum": [
+                "received",
+                "rendered",
+                "executed",
+                "none",
+                "unknown"
+              ]
+            },
+            "playback": {
+              "enum": [
+                "none",
+                "service",
+                "local-ended",
+                "unknown"
+              ]
+            }
+          },
+          "required": [
+            "ack",
+            "playback"
+          ]
+        },
+        "capabilities": {
+          "type": "array",
+          "maxItems": 7,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "claim": {
+                "enum": [
+                  "request.accepted",
+                  "control.executed",
+                  "ui.rendered",
+                  "audio.capture",
+                  "audio.playback.started",
+                  "audio.playback.service-completed",
+                  "audio.playback.ended"
+                ]
+              },
+              "status": {
+                "enum": [
+                  "supported",
+                  "unknown",
+                  "unsupported"
+                ]
+              }
+            },
+            "required": [
+              "claim",
+              "status"
+            ]
+          }
+        },
+        "evidenceFiles": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "required": [
+        "id",
+        "owners",
+        "completion",
+        "capabilities",
+        "evidenceFiles"
+      ]
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contractId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+        },
+        "environment": {
+          "enum": [
+            "simulated",
+            "service",
+            "device"
+          ]
+        },
+        "traceFile": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 510,
+          "pattern": "^(project|run):.+"
+        }
+      },
+      "required": [
+        "contractId",
+        "environment",
+        "traceFile"
+      ]
+    },
+    "trace": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "contractId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+        },
+        "environment": {
+          "enum": [
+            "simulated",
+            "service",
+            "device"
+          ]
+        },
+        "cases": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "enum": [
+                  "happy_path",
+                  "cancel_late",
+                  "duplicate",
+                  "session_isolation",
+                  "reconnect"
+                ]
+              },
+              "events": {
+                "type": "array",
+                "maxItems": 128,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "type": {
+                      "enum": [
+                        "request",
+                        "accepted",
+                        "executed",
+                        "rendered",
+                        "capture_started",
+                        "playback_started",
+                        "service_completed",
+                        "playback_ended",
+                        "cancelled",
+                        "duplicate",
+                        "rejected",
+                        "disconnected",
+                        "reconnected"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                    },
+                    "sessionId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                    },
+                    "playbackId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                    },
+                    "reason": {
+                      "enum": [
+                        "cancelled",
+                        "duplicate",
+                        "session_mismatch"
+                      ]
+                    },
+                    "attemptedType": {
+                      "enum": [
+                        "accepted",
+                        "executed",
+                        "rendered",
+                        "capture_started",
+                        "playback_started",
+                        "service_completed",
+                        "playback_ended"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "requestId",
+                    "sessionId"
+                  ],
+                  "allOf": [
+                    {
+                      "if": {
+                        "properties": {
+                          "type": {
+                            "const": "rejected"
+                          }
+                        }
+                      },
+                      "then": {
+                        "required": [
+                          "reason",
+                          "attemptedType"
+                        ]
+                      },
+                      "else": {
+                        "not": {
+                          "anyOf": [
+                            {
+                              "required": [
+                                "reason"
+                              ]
+                            },
+                            {
+                              "required": [
+                                "attemptedType"
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                },
+                "minItems": 1
+              }
+            },
+            "required": [
+              "id",
+              "events"
+            ]
+          }
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "contractId",
+        "environment",
+        "cases"
+      ]
+    },
+    "report": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "criterionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+        },
+        "contractId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+        },
+        "requiredEnvironment": {
+          "enum": [
+            "simulated",
+            "service",
+            "device"
+          ]
+        },
+        "observedEnvironments": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "enum": [
+              "simulated",
+              "service",
+              "device"
+            ]
+          }
+        },
+        "requiredCases": {
+          "type": "array",
+          "maxItems": 5,
+          "items": {
+            "enum": [
+              "happy_path",
+              "cancel_late",
+              "duplicate",
+              "session_isolation",
+              "reconnect"
+            ]
+          }
+        },
+        "claims": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "enum": [
+              "request.accepted",
+              "control.executed",
+              "ui.rendered",
+              "audio.capture",
+              "audio.playback.started",
+              "audio.playback.service-completed",
+              "audio.playback.ended"
+            ]
+          }
+        },
+        "status": {
+          "enum": [
+            "passed",
+            "not_run"
+          ]
+        },
+        "evidenceIds": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "gaps": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        },
+        "limitations": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        }
+      },
+      "required": [
+        "criterionId",
+        "contractId",
+        "requiredEnvironment",
+        "observedEnvironments",
+        "requiredCases",
+        "claims",
+        "status",
+        "evidenceIds",
+        "gaps",
+        "limitations"
+      ]
+    }
+  }
+}

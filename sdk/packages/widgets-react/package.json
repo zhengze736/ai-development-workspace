@@ -1,0 +1,32 @@
+{
+  "name": "@visual-customizer/widgets-react",
+  "version": "0.3.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./styles.css": "./dist/styles.css"
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@visual-customizer/core": "0.3.0",
+    "@visual-customizer/react": "0.3.0",
+    "@visual-customizer/widgets-shared": "0.3.0"
+  },
+  "peerDependencies": {
+    "react": "^18.2.0 || ^19.0.0",
+    "echarts": "^6.0.0"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zhengze736/ai-development-workspace.git",
+    "directory": "sdk/packages/widgets-react"
+  }
+}

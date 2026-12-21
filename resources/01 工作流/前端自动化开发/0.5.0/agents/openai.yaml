@@ -1,0 +1,6 @@
+interface:
+  display_name: "前端任务交付工作流"
+  short_description: "在当前项目开发前端需求，查找可复用组件，完成修改、测试和交付。"
+  default_prompt: "使用 $frontend-task-workflow 在当前项目完成这项前端需求，先查已有组件，缺口查官方文档和 GitHub，再开发、验证并交付。"
+policy:
+  allow_implicit_invocation: true

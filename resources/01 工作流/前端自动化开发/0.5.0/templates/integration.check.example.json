@@ -1,0 +1,6 @@
+{
+  "argv": ["node", "tests/page-integration.mjs"],
+  "reviewed": true,
+  "reviewNote": "示例声明：实际使用前必须读取并核对测试入口；该检查应运行本地适配器和独立断言，输出真实观察到的模拟轨迹。",
+  "integrationEvidence": {"contractId": "page-client", "environment": "simulated", "traceFile": "project:tests/evidence/page-trace.json"}
+}

@@ -1,0 +1,214 @@
+{
+  "schemaVersion": 1,
+  "primary": "frontend-evolution-delivery",
+  "defaultRoots": {
+    "project": [
+      ".agents/skills",
+      ".codex/skills"
+    ],
+    "user": [
+      ".agents/skills",
+      ".codex/skills",
+      ".codex/Skills"
+    ]
+  },
+  "policy": {
+    "backendOnly": "skip-frontend",
+    "unknownProjectSkills": "manual-review",
+    "existenceMeansApplied": false,
+    "projectRules": "User instructions and applicable project rules override route recommendations."
+  },
+  "sourceNotes": [
+    "已读取真实 FEDS 入口：其文本明确将 front-public-skills、ui-ux-pro-max-codex、frontend-design 三链融为单一前端主流程。",
+    "旧三技能及专项入口已核对对应描述；路由描述与发现不证明执行者已经实际应用。"
+  ],
+  "integrations": [
+    {
+      "id": "main",
+      "name": "frontend-evolution-delivery",
+      "role": "primary",
+      "signals": [
+        "frontend"
+      ],
+      "reason": "前端实施主流程；复用项目事实、UI/UX、验证与受控复盘。"
+    },
+    {
+      "id": "legacy-base",
+      "name": "front-public-skills",
+      "role": "fallback",
+      "signals": [
+        "frontend"
+      ],
+      "reason": "仅当 FEDS 缺失时作为基础前端流程，不与主流程自动重复加载。",
+      "mergedInto": "frontend-evolution-delivery"
+    },
+    {
+      "id": "legacy-ui",
+      "name": "ui-ux-pro-max-codex",
+      "role": "fallback",
+      "signals": [
+        "visible-ui"
+      ],
+      "reason": "FEDS 已融合一般 UI/UX 路线；仅主流程缺失或用户专项点名时采用。",
+      "mergedInto": "frontend-evolution-delivery"
+    },
+    {
+      "id": "legacy-design",
+      "name": "frontend-design",
+      "role": "fallback",
+      "signals": [
+        "new-page"
+      ],
+      "reason": "FEDS 已融合设计路线；仅主流程缺失的新页面/视觉重构或明确点名时采用。",
+      "mergedInto": "frontend-evolution-delivery"
+    },
+    {
+      "id": "gsap-base",
+      "name": "gsap-core",
+      "role": "specialist",
+      "signals": [
+        "animation"
+      ],
+      "reason": "明确动效、GSAP 或维护现有 GSAP 时使用，不给普通静态 CSS 加动效依赖。"
+    },
+    {
+      "id": "gsap-react",
+      "name": "gsap-react",
+      "role": "specialist",
+      "signals": [
+        "animation-react"
+      ],
+      "reason": "React/Next 的明确动画任务补充框架生命周期与清理。"
+    },
+    {
+      "id": "gsap-frameworks",
+      "name": "gsap-frameworks",
+      "role": "specialist",
+      "signals": [
+        "animation-framework"
+      ],
+      "reason": "Vue/Nuxt/Svelte 等非 React 动画任务补充生命周期与清理。"
+    },
+    {
+      "id": "gsap-timeline",
+      "name": "gsap-timeline",
+      "role": "specialist",
+      "signals": [
+        "timeline"
+      ],
+      "reason": "仅时间线、顺序动画或动画编排任务。"
+    },
+    {
+      "id": "gsap-scroll",
+      "name": "gsap-scrolltrigger",
+      "role": "specialist",
+      "signals": [
+        "scroll"
+      ],
+      "reason": "仅滚动驱动、视差、ScrollTrigger 等，不因滚动条或横向表格滚动触发。"
+    },
+    {
+      "id": "gsap-plugins",
+      "name": "gsap-plugins",
+      "role": "specialist",
+      "signals": [
+        "gsap-plugin"
+      ],
+      "reason": "明确维护 GSAP 插件能力时补充，不泛化为任何插件。"
+    },
+    {
+      "id": "gsap-performance",
+      "name": "gsap-performance",
+      "role": "specialist",
+      "signals": [
+        "animation-performance"
+      ],
+      "reason": "有明确动画/GSAP 语境的卡顿、帧率或动画性能问题。"
+    },
+    {
+      "id": "gsap-utils",
+      "name": "gsap-utils",
+      "role": "specialist",
+      "signals": [
+        "gsap-utils"
+      ],
+      "reason": "仅明确使用 gsap.utils，不因通用 clamp 数学函数而加载。"
+    },
+    {
+      "id": "figma-code",
+      "name": "figma-design-to-code",
+      "role": "specialist",
+      "signals": [
+        "figma-read"
+      ],
+      "reason": "实现 Figma 设计前的专属入口，先读 Skill 再调用设计上下文工具。",
+      "mandatory": true
+    },
+    {
+      "id": "figma-write",
+      "name": "figma-use",
+      "role": "specialist",
+      "signals": [
+        "figma-write"
+      ],
+      "reason": "Figma 写入或需要 JavaScript 文件上下文读取的专属入口。",
+      "mandatory": true
+    },
+    {
+      "id": "figma-screen",
+      "name": "figma-generate-design",
+      "role": "specialist",
+      "signals": [
+        "figma-write"
+      ],
+      "reason": "把页面或组合视图写入 Figma 时补充物料发现与组合流程。"
+    },
+    {
+      "id": "figma-create",
+      "name": "figma-create-new-file",
+      "role": "specialist",
+      "signals": [
+        "figma-create"
+      ],
+      "reason": "创建新的 Figma/FigJam/Slides 文件前必读。",
+      "mandatory": true
+    },
+    {
+      "id": "figma-motion",
+      "name": "figma-implement-motion",
+      "role": "specialist",
+      "signals": [
+        "figma-motion"
+      ],
+      "reason": "实现 Figma 中的动画数据时补充，不因静态设计而触发。"
+    },
+    {
+      "id": "browser",
+      "name": "playwright",
+      "role": "specialist",
+      "signals": [
+        "browser-check"
+      ],
+      "reason": "需要终端驱动真实浏览器时采用；现有浏览器 connector 可按宿主工具能力选择。"
+    },
+    {
+      "id": "browser-fallback",
+      "name": "webapp-testing",
+      "role": "specialist",
+      "signals": [
+        "browser-check"
+      ],
+      "reason": "Playwright 入口未发现时的本地应用浏览器验证指导，不同时自动加载两套相近流程。",
+      "fallbackFor": "playwright"
+    },
+    {
+      "id": "refactor",
+      "name": "code-simplifier",
+      "role": "specialist",
+      "signals": [
+        "refactor"
+      ],
+      "reason": "仅简化、可读性或已明确重构需求，限制在本次相关代码范围。"
+    }
+  ]
+}

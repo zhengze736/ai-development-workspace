@@ -1,0 +1,210 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "P2 设计提案 · 一条需求如何变成可验收的本机预览",
+    "locale": "zh-CN",
+    "animation": "none",
+    "quality_profile": "showcase"
+  },
+  "lanes": [
+    {
+      "id": "owner",
+      "label": "项目负责人"
+    },
+    {
+      "id": "local",
+      "label": "工作台与本地 AI"
+    }
+  ],
+  "phases": [
+    {
+      "id": "goal",
+      "label": "需求与复用",
+      "fromCol": 0,
+      "toCol": 1
+    },
+    {
+      "id": "work",
+      "label": "确认范围与执行",
+      "fromCol": 2,
+      "toCol": 3,
+      "variant": "emphasis"
+    },
+    {
+      "id": "handoff",
+      "label": "验收与积累",
+      "fromCol": 4,
+      "toCol": 5
+    }
+  ],
+  "mainPath": [
+    "brief",
+    "search",
+    "draft",
+    "authorize",
+    "execute",
+    "check",
+    "preview",
+    "approve",
+    "archive"
+  ],
+  "nodes": [
+    {
+      "id": "brief",
+      "lane": "owner",
+      "col": 0,
+      "type": "frontend",
+      "label": "说清目标",
+      "sublabel": "选工程和预期效果"
+    },
+    {
+      "id": "search",
+      "lane": "local",
+      "col": 0,
+      "type": "database",
+      "label": "查找资产",
+      "sublabel": "核对授权和版本"
+    },
+    {
+      "id": "draft",
+      "lane": "local",
+      "col": 1,
+      "type": "backend",
+      "label": "拟定计划",
+      "sublabel": "列出缺口和验收项"
+    },
+    {
+      "id": "authorize",
+      "lane": "owner",
+      "col": 2,
+      "type": "security",
+      "label": "确认范围",
+      "sublabel": "文件、工具和权限"
+    },
+    {
+      "id": "execute",
+      "lane": "local",
+      "col": 2,
+      "type": "external",
+      "label": "本地开发",
+      "sublabel": "按任务依赖交接"
+    },
+    {
+      "id": "check",
+      "lane": "local",
+      "col": 3,
+      "type": "backend",
+      "label": "独立验证",
+      "sublabel": "构建、交互和回归"
+    },
+    {
+      "id": "fix",
+      "lane": "owner",
+      "col": 3,
+      "type": "messagebus",
+      "label": "核对问题",
+      "sublabel": "查看失败证据"
+    },
+    {
+      "id": "preview",
+      "lane": "local",
+      "col": 4,
+      "type": "frontend",
+      "label": "生成预览",
+      "sublabel": "显示效果和差异"
+    },
+    {
+      "id": "approve",
+      "lane": "owner",
+      "col": 4,
+      "type": "security",
+      "label": "实际验收",
+      "sublabel": "逐条核验结果"
+    },
+    {
+      "id": "archive",
+      "lane": "local",
+      "col": 5,
+      "type": "database",
+      "label": "本机交付",
+      "sublabel": "生成包和经验草稿"
+    }
+  ],
+  "edges": [
+    {
+      "from": "brief",
+      "to": "search",
+      "label": "需求"
+    },
+    {
+      "from": "search",
+      "to": "draft"
+    },
+    {
+      "from": "draft",
+      "to": "authorize",
+      "label": "方案"
+    },
+    {
+      "from": "authorize",
+      "to": "execute",
+      "label": "已同意"
+    },
+    {
+      "from": "execute",
+      "to": "check"
+    },
+    {
+      "from": "check",
+      "to": "preview",
+      "label": "通过"
+    },
+    {
+      "from": "check",
+      "to": "fix",
+      "label": "失败",
+      "role": "error",
+      "variant": "security"
+    },
+    {
+      "from": "fix",
+      "to": "execute",
+      "role": "return",
+      "variant": "dashed",
+      "label": "修正"
+    },
+    {
+      "from": "preview",
+      "to": "approve"
+    },
+    {
+      "from": "approve",
+      "to": "archive",
+      "label": "验收通过"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "一次说清目标",
+      "items": [
+        "补问影响范围或验收的关键信息。"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "同一任务只执行一次",
+      "items": [
+        "已有客户端在执行时只跟进。"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "第一阶段交到本机",
+      "items": [
+        "缺少实机证据时明确标为待验证。"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "name": "本机工具清单示例",
+  "transport": "streamable-http",
+  "url": "http://127.0.0.1:3000/mcp",
+  "description": "这是格式示例，请改成已启动并可信的本机 MCP 地址。"
+}

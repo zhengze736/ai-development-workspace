@@ -1,0 +1,57 @@
+appId: com.localdev.aidevelopmentworkspace.open
+productName: AI Development Workspace Open
+asar: true
+electronDist: node_modules/electron/dist
+directories:
+  output: delivery/0.8.0
+files:
+  - out/**
+  - package.json
+extraResources:
+  - from: LICENSE
+    to: LICENSE.txt
+  - from: THIRD_PARTY_NOTICES.md
+    to: THIRD_PARTY_NOTICES.md
+  - from: integrations/deepseek
+    to: integrations/deepseek
+    filter:
+      - "**/*"
+      - "!node_modules/**"
+  - from: .local/codegraph-1.6.7
+    to: codegraph
+    filter:
+      - runtime/**/*
+      - files.json
+  - from: resources
+    to: library
+    filter:
+      - "**/*"
+      - "!06 */**/*"
+  - from: docs
+    to: docs
+    filter:
+      - "**/*"
+      - "!第一阶段目标与执行提示词.md"
+      - "!Dot-图标设计提示词.md"
+  - from: out/THIRD-PARTY-NOTICES.txt
+    to: THIRD-PARTY-NOTICES.txt
+win:
+  icon: out/icons/app.ico
+  signAndEditExecutable: true
+  target: nsis
+nsis:
+  installerIcon: out/icons/app.ico
+  uninstallerIcon: out/icons/app.ico
+  installerHeaderIcon: out/icons/app.ico
+  oneClick: false
+  perMachine: false
+  allowElevation: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  runAfterFinish: false
+  deleteAppDataOnUninstall: false
+  artifactName: AI-Development-Workspace-Open-Setup-${version}.exe
+  installerLanguages:
+    - zh_CN
+    - en_US

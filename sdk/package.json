@@ -1,0 +1,46 @@
+{
+  "name": "visual-customizer-open-workspace",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "tsup --config tsup.config.ts",
+    "pack": "node scripts/pack.mjs",
+    "test:consumer": "node scripts/smoke-packages.mjs",
+    "verify": "npm run typecheck && npm test && npm run build && npm run pack && node scripts/compare.mjs"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "dependencies": {
+    "ajv": "8.20.0",
+    "echarts": "6.1.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "vue": "3.5.43"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "@types/react": "18.3.31",
+    "@types/react-dom": "18.3.7",
+    "tsup": "8.5.1",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "vite": "8.3.4",
+    "vitest": "5.0.3"
+  },
+  "overrides": {
+    "esbuild": "0.28.2"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zhengze736/ai-development-workspace.git",
+    "directory": "sdk"
+  }
+}

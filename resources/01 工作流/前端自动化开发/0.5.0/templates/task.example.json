@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "frontend-example-001",
+  "projectRoot": "./your-project",
+  "request": "在现有成员列表中增加按姓名筛选，保留现有样式与数据源。",
+  "deployment": false,
+  "acceptanceCriteria": [
+    {"id":"filter","text":"输入姓名后只显示匹配记录","required":true},
+    {"id":"empty","text":"没有匹配项时显示明确空状态","required":true},
+    {"id":"reset","text":"清空筛选后恢复全部记录","required":true}
+  ],
+  "scope":{"include":["src"],"exclude":["ops","deployment"]},
+  "references":[],
+  "context":{},
+  "sourceRouting":{"externalTaskId":"example-001","resultTransport":"local-artifact"}
+}

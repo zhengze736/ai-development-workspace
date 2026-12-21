@@ -1,0 +1,220 @@
+{
+  "version": "0.2.0",
+  "node": "v22.22.3",
+  "projects": [
+    {
+      "framework": "react",
+      "status": "completed",
+      "resultFreshAtValidation": true,
+      "browser": {
+        "passed": 8,
+        "total": 8,
+        "version": "154.0.8037.58"
+      },
+      "readonlyApproved": true,
+      "skillUsage": [
+        {
+          "name": "frontend-task-workflow",
+          "sha256": "1b3a8185db3eca73c960b7588f804a782b22d3f328da95354d9b76eab28115a3",
+          "status": "applied",
+          "reason": "使用任务契约、probe/plan/check/finish与真实证据闭环，不修改固定验收。"
+        },
+        {
+          "name": "frontend-evolution-delivery",
+          "sha256": "b67f00d5f7c60b8243b26bd977026ee14e3749e628e28dc08bf67d37b62fba1e",
+          "status": "applied",
+          "reason": "遵循React Hooks/现有样式、真实模拟字段、加载错误空状态、响应式键盘可访问性；已读框架playbook与QA资料。"
+        }
+      ],
+      "checks": [
+        {
+          "id": "check-browser-initial-1",
+          "status": "failed",
+          "exitCode": 1,
+          "timedOut": false
+        },
+        {
+          "id": "check-build-1",
+          "status": "passed",
+          "exitCode": 0,
+          "timedOut": false
+        },
+        {
+          "id": "check-browser-final-1",
+          "status": "failed",
+          "exitCode": 1,
+          "timedOut": false
+        },
+        {
+          "id": "check-build-2",
+          "status": "passed",
+          "exitCode": 0,
+          "timedOut": false
+        },
+        {
+          "id": "check-browser-final-2",
+          "status": "passed",
+          "exitCode": 0,
+          "timedOut": false
+        }
+      ]
+    },
+    {
+      "framework": "vue",
+      "status": "completed",
+      "resultFreshAtValidation": true,
+      "browser": {
+        "passed": 9,
+        "total": 9,
+        "version": "154.0.8037.58"
+      },
+      "readonlyApproved": true,
+      "skillUsage": [
+        {
+          "name": "frontend-task-workflow",
+          "sha256": "1b3a8185db3eca73c960b7588f804a782b22d3f328da95354d9b76eab28115a3",
+          "status": "applied",
+          "reason": "真实任务契约、状态、固定自动验收与fresh证据交付；不修改测试任务条件。"
+        },
+        {
+          "name": "frontend-evolution-delivery",
+          "sha256": "b67f00d5f7c60b8243b26bd977026ee14e3749e628e28dc08bf67d37b62fba1e",
+          "status": "applied",
+          "reason": "应用Vue3 framework playbook/QA：响应式引用、可取消请求、组件复用、v-show DOM状态保持、表单/键盘/a11y验证；固定PW/axe脚本足够，不额外加载专项。"
+        }
+      ],
+      "checks": [
+        {
+          "id": "check-browser-initial-1",
+          "status": "failed",
+          "exitCode": 1,
+          "timedOut": false
+        },
+        {
+          "id": "check-build-1",
+          "status": "passed",
+          "exitCode": 0,
+          "timedOut": false
+        },
+        {
+          "id": "check-browser-final-1",
+          "status": "passed",
+          "exitCode": 0,
+          "timedOut": false
+        }
+      ]
+    }
+  ],
+  "workflowRegression": {
+    "passed": 68,
+    "total": 68
+  },
+  "sdkFrontendRegression": {
+    "passed": 67,
+    "total": 67
+  },
+  "negativeContract": {
+    "status": "passed",
+    "expected": "needs_input",
+    "actual": "needs_input",
+    "sourceUnchanged": true,
+    "sourceSha256": "f6e07d5844d17568e8d97323a1b169b51ff8dfc29a5afe27e00cf45e4721a702",
+    "questionCount": 3
+  },
+  "routingCases": [
+    {
+      "case": "ordinary-react",
+      "taskKind": "frontend",
+      "selected": [
+        "frontend-evolution-delivery"
+      ],
+      "applied": [],
+      "missing": [],
+      "fallbacks": [],
+      "manifestHash": "fe71a70e63f2d51611b6e553278383cd51845b4bb908d4606d076660970cd1ac"
+    },
+    {
+      "case": "vue-browser",
+      "taskKind": "frontend",
+      "selected": [
+        "frontend-evolution-delivery",
+        "playwright"
+      ],
+      "applied": [],
+      "missing": [],
+      "fallbacks": [],
+      "manifestHash": "fe71a70e63f2d51611b6e553278383cd51845b4bb908d4606d076660970cd1ac"
+    },
+    {
+      "case": "react-motion",
+      "taskKind": "frontend",
+      "selected": [
+        "frontend-evolution-delivery",
+        "gsap-core",
+        "gsap-react",
+        "gsap-scrolltrigger"
+      ],
+      "applied": [],
+      "missing": [],
+      "fallbacks": [],
+      "manifestHash": "fe71a70e63f2d51611b6e553278383cd51845b4bb908d4606d076660970cd1ac"
+    },
+    {
+      "case": "figma-vue",
+      "taskKind": "frontend",
+      "selected": [
+        "frontend-evolution-delivery",
+        "figma-design-to-code"
+      ],
+      "applied": [],
+      "missing": [],
+      "fallbacks": [],
+      "manifestHash": "fe71a70e63f2d51611b6e553278383cd51845b4bb908d4606d076660970cd1ac"
+    },
+    {
+      "case": "backend-only",
+      "taskKind": "backend-only",
+      "selected": [],
+      "applied": [],
+      "missing": [],
+      "fallbacks": [],
+      "manifestHash": "fe71a70e63f2d51611b6e553278383cd51845b4bb908d4606d076660970cd1ac"
+    },
+    {
+      "case": "negated-motion",
+      "taskKind": "frontend",
+      "selected": [
+        "frontend-evolution-delivery"
+      ],
+      "applied": [],
+      "missing": [],
+      "fallbacks": [],
+      "manifestHash": "fe71a70e63f2d51611b6e553278383cd51845b4bb908d4606d076660970cd1ac"
+    },
+    {
+      "case": "frontend-api",
+      "taskKind": "frontend",
+      "selected": [
+        "frontend-evolution-delivery"
+      ],
+      "applied": [],
+      "missing": [],
+      "fallbacks": [],
+      "manifestHash": "fe71a70e63f2d51611b6e553278383cd51845b4bb908d4606d076660970cd1ac"
+    }
+  ],
+  "cleanup": {
+    "performed": false,
+    "target": "artifacts/workflow-verification-20261011/temp",
+    "status": "retained_by_user",
+    "reason": "用户明确要求暂时保留临时目录；本次不再执行清理。",
+    "decisionDate": "2026-10-12"
+  },
+  "limitations": [
+    "No real backend developed; API responses were explicit browser mock contracts.",
+    "GSAP/Figma specialist routing verified, not full specialist feature implementations.",
+    "Actual cloud model/speech/device behavior not included.",
+    "Windows noninteractive CLI sandbox EPERM from 0.1 validation has not been resolved or retested here.",
+    "Archived results are evidence snapshots; after cleanup they are not resumable project directories."
+  ]
+}

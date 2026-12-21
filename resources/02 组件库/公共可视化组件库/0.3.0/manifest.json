@@ -1,0 +1,38 @@
+{
+  "version": "0.3.0",
+  "widgetVersion": "0.3.0",
+  "files": [
+    {
+      "file": "visual-customizer-core-0.3.0.tgz",
+      "sha256": "a63ebdaa25f0021287f19797f17d3d75a06dbc0d051e44684e9289fdbd2628bd"
+    },
+    {
+      "file": "visual-customizer-client-0.3.0.tgz",
+      "sha256": "127ca7913b75f991eb12a7f9f574c8829c71b0fcd9063f03c0ee055f7df2f0d6"
+    },
+    {
+      "file": "visual-customizer-presets-0.3.0.tgz",
+      "sha256": "3ff05d1c86ae93194a9b06b9d6f74964009d3810a74e3de3859d6251b4bb30ad"
+    },
+    {
+      "file": "visual-customizer-react-0.3.0.tgz",
+      "sha256": "b972b7ea97afe184d56ca528e67414aa254c62375f85cb1d04eac0ebf2107f98"
+    },
+    {
+      "file": "visual-customizer-vue-0.3.0.tgz",
+      "sha256": "6b1761f42df14be1453406f9622d6ae15bcb8d855eafc5df1a2145c6894c8774"
+    },
+    {
+      "file": "visual-customizer-widgets-shared-0.3.0.tgz",
+      "sha256": "6a0ff1ee93a632ec853aa1e95f802d33d5d7769614c24e7c226d1c3fce164beb"
+    },
+    {
+      "file": "visual-customizer-widgets-react-0.3.0.tgz",
+      "sha256": "fd542b72551993f46e8bb4cc8ed0aa58efe614234b1eb25654b5d7bd9abef9f1"
+    },
+    {
+      "file": "visual-customizer-widgets-vue-0.3.0.tgz",
+      "sha256": "7a519f5601b5eff985010d903701d394e0a0ed504bd29c71e66c53e588d4a486"
+    }
+  ]
+}

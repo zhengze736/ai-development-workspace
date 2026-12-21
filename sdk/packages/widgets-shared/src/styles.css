@@ -1,0 +1,156 @@
+.vc-panel {
+  --vc-default-surface: #fff;
+  --vc-default-text: #1d3349;
+  --vc-default-muted: #516578;
+  --vc-default-accent: #2059a4;
+  --vc-default-border: #d9e2eb;
+  --vc-default-subtle: #f2f6fa;
+  --vc-default-action-text: white;
+  --vc-default-error: #a43131;
+  display: flex;
+  flex-direction: column;
+  gap: var(--vc-gap, 14px);
+  min-width: 0;
+  min-height: 0;
+  padding: var(--vc-padding, 18px);
+  color: var(--vc-text, var(--vc-default-text));
+  background-color: var(--vc-surface, var(--vc-default-surface));
+  border: 1px solid var(--vc-border, var(--vc-default-border));
+  border-radius: var(--vc-radius, 10px);
+  font-size: var(--vc-font-size, 14px);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.vc-panel[data-vc-theme="dark"] {
+  color-scheme: dark;
+  --vc-default-surface: #17273a;
+  --vc-default-text: #f0f5fb;
+  --vc-default-muted: #becfe0;
+  --vc-default-accent: #96caff;
+  --vc-default-border: #455d74;
+  --vc-default-subtle: #20354e;
+  --vc-default-action-text: #10243b;
+  --vc-default-error: #ffb5b5;
+}
+
+.vc-panel[data-vc-theme="light"] { color-scheme: light; }
+.vc-panel, .vc-panel * { box-sizing: border-box; }
+.vc-panel .vc-panel-heading { font-size: 1.125em; margin: 0; }
+.vc-panel .vc-panel-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 80px;
+  color: var(--vc-muted, var(--vc-default-muted));
+}
+.vc-panel .vc-panel-state[role="alert"],
+.vc-panel .required { color: var(--vc-error, var(--vc-default-error)); }
+
+.vc-panel .metric-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  flex: 1;
+  justify-content: center;
+}
+.vc-panel .metric-value {
+  font-size: var(--vc-metric-size, 2.5em);
+  font-weight: 600;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  max-width: 100%;
+}
+.vc-panel .metric-value span {
+  font-size: .45em;
+  margin-inline-start: .5em;
+  font-weight: 400;
+}
+.vc-panel .metric-body p,
+.vc-panel .chart-caption,
+.vc-panel .table-footer {
+  margin: 0;
+  color: var(--vc-muted, var(--vc-default-muted));
+  font-size: .9em;
+}
+.vc-panel .chart-body {
+  width: 100%;
+  height: var(--vc-chart-height, 220px);
+  min-height: 160px;
+  flex: 1 0 auto;
+}
+.vc-panel .table-search, .vc-panel .form-fields label {
+  display: block;
+  min-width: 0;
+}
+.vc-panel .table-search input,
+.vc-panel .widget-form :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--vc-border, var(--vc-default-border));
+  background: var(--vc-surface, var(--vc-default-surface));
+  color: inherit;
+  font: inherit;
+  padding: 8px 10px;
+  margin-top: 6px;
+  border-radius: 5px;
+}
+.vc-panel input::placeholder { color: var(--vc-muted, var(--vc-default-muted)); opacity: 1; }
+.vc-panel input[type="checkbox"] { accent-color: var(--vc-accent, var(--vc-default-accent)); }
+.vc-panel button {
+  align-self: flex-start;
+  padding: 8px 14px;
+  border-radius: 5px;
+  font: inherit;
+  cursor: pointer;
+  background: var(--vc-accent, var(--vc-default-accent));
+  border: 1px solid transparent;
+  color: var(--vc-action-text, var(--vc-default-action-text));
+}
+.vc-panel :is(input, select, button):focus-visible {
+  outline: 2px solid var(--vc-accent, var(--vc-default-accent));
+  outline-offset: 2px;
+}
+.vc-panel :disabled { cursor: not-allowed; opacity: .65; }
+.vc-panel .table-scroll { overflow: auto; min-width: 0; flex: 1; }
+.vc-panel .vc-data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: inherit;
+  color: inherit;
+  text-align: left;
+  white-space: nowrap;
+}
+.vc-panel .vc-data-table th { font-weight: 600; }
+.vc-panel .vc-data-table th,
+.vc-panel .vc-data-table.striped tbody tr:nth-child(even) {
+  background: var(--vc-subtle, var(--vc-default-subtle));
+}
+.vc-panel .vc-data-table td, .vc-panel .vc-data-table th {
+  padding: 12px 9px;
+  border-bottom: 1px solid var(--vc-border, var(--vc-default-border));
+}
+.vc-panel .vc-data-table.compact :is(td, th) { padding: 6px; }
+.vc-panel .empty-table { padding: 12px; text-align: center; }
+.vc-panel .widget-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vc-gap, 14px);
+  min-height: 0;
+  flex: 1;
+}
+.vc-panel .form-fields { display: grid; gap: var(--vc-gap, 14px); }
+.vc-panel .note-text { white-space: pre-wrap; margin: 0; }
+
+/* Canvas already supplies a header and panel. Keep its per-instance styles authoritative. */
+.vc-widget-content > .vc-panel {
+  border: 0;
+  padding: 0;
+  flex: 1;
+  font-size: inherit;
+}
+.vc-widget-content > .vc-panel:not([data-vc-theme]) { color: inherit; background: transparent; }
+.vc-widget-content > .vc-panel .widget-form { overflow: auto; }

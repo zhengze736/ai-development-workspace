@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "summary": "按已确认契约实现前端控制适配器并验证实际效果和事件边界",
+  "steps": ["核对交付文件、运行工程和契约", "固定独立验收并实现最小改动", "运行检查、修复并生成结果"],
+  "changedFiles": ["src/view.js"],
+  "baselineFiles": ["tests/page-integration.mjs"],
+  "integrationContracts": [
+    {
+      "id": "page-client",
+      "sdk": {"name": "fixture-sdk", "version": "1.0.0", "observedVersion": "1.0.0", "artifactFile": "vendor/fixture-sdk.js"},
+      "owners": {"request": "browser", "auth": "server", "capture": "none", "playback": "none"},
+      "completion": {"ack": "rendered", "playback": "none"},
+      "capabilities": [{"claim": "ui.rendered", "status": "supported"}],
+      "evidenceFiles": ["docs/client-contract.md"]
+    }
+  ]
+}

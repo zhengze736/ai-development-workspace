@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "frontend-integration-example",
+  "projectRoot": ".",
+  "request": "为已明确契约的页面控制适配器完成前端实现与模拟环境验收，不包含真实客户服务或UE设备验收。",
+  "deployment": false,
+  "acceptanceCriteria": [
+    {
+      "id": "page-control",
+      "text": "独立断言页面结果，覆盖正常、取消迟到、重复、跨会话和重连",
+      "required": true,
+      "evidenceType": "automatic_check",
+      "integrationRequirement": {"contractId": "page-client", "environment": "simulated", "claims": ["ui.rendered"]}
+    }
+  ],
+  "scope": {"include": ["src", "tests"], "exclude": ["vendor", "docs/client-contract.md"]},
+  "context": {"templateNote": "示例只说明字段结构；真实任务由AI根据已确认资料整理目标、环境和契约，不把fixture SDK当客户SDK。"}
+}

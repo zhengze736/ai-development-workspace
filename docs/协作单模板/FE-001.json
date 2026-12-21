@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "code": "FE-001",
+  "role": "frontend",
+  "title": "调整首页标题",
+  "request": "只修改 site/index.html 中 h1 的标题为港区设备运营中心。保留网页标签页标题、样式与其余内容。",
+  "criteria": [
+    "页面主标题显示港区设备运营中心。",
+    "浏览器标签页标题保持原值。"
+  ],
+  "depends": [],
+  "link": ""
+}

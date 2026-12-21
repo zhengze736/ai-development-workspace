@@ -1,0 +1,6 @@
+{
+  "schemaVersion": 1,
+  "componentDirs": ["src/components"],
+  "designFiles": ["src/styles/theme.css"],
+  "referenceFiles": ["docs/api.md"]
+}

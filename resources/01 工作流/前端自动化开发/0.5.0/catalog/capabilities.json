@@ -1,0 +1,1399 @@
+{
+  "schemaVersion": 1,
+  "capabilities": [
+    {
+      "id": "components.table",
+      "category": "components",
+      "title": "表格筛选与分页",
+      "whenToUse": [
+        "设备列表",
+        "记录搜索",
+        "导出按钮",
+        "行选择",
+        "排序"
+      ],
+      "technologies": [
+        "DataTable",
+        "table",
+        "datagrid",
+        "CRUD",
+        "pagination",
+        "Ant Design",
+        "Element Plus",
+        "TanStack Table"
+      ],
+      "route": "references/business-patterns.md",
+      "checks": [
+        "筛选清空与分页边界",
+        "同名行单独勾选",
+        "空数据、失败重试及请求乱序"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "components.form",
+      "category": "components",
+      "title": "表单校验与提交",
+      "whenToUse": [
+        "表单改列数",
+        "输入框",
+        "下拉框",
+        "字段联动"
+      ],
+      "technologies": [
+        "FilterForm",
+        "form",
+        "React Hook Form",
+        "VeeValidate"
+      ],
+      "route": "references/business-patterns.md",
+      "checks": [
+        "初始值与必填校验",
+        "失败保留和防重复提交",
+        "键盘焦点和只读"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "components.overlay",
+      "category": "components",
+      "title": "弹窗与抽屉交互",
+      "whenToUse": [
+        "对话框",
+        "弹窗",
+        "抽屉",
+        "浮层",
+        "提示"
+      ],
+      "technologies": [
+        "dialog",
+        "modal",
+        "drawer",
+        "popover",
+        "tooltip"
+      ],
+      "route": "references/business-patterns.md",
+      "checks": [
+        "打开关闭和焦点归还",
+        "键盘退出",
+        "滚动与遮挡"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "components.transfer",
+      "category": "components",
+      "title": "文件上传下载与导出",
+      "whenToUse": [
+        "上传",
+        "导出",
+        "预览",
+        "文件下载"
+      ],
+      "technologies": [
+        "File",
+        "Blob",
+        "CSV",
+        "Excel",
+        "upload",
+        "download"
+      ],
+      "route": "references/business-patterns.md",
+      "checks": [
+        "类型大小与权限",
+        "失败重试与取消",
+        "文件内容和范围"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "components.editor",
+      "category": "components",
+      "title": "编辑器与富文本",
+      "whenToUse": [
+        "富文本",
+        "编辑器",
+        "Markdown",
+        "代码高亮"
+      ],
+      "technologies": [
+        "Monaco",
+        "CodeMirror",
+        "Tiptap",
+        "ProseMirror",
+        "Markdown"
+      ],
+      "route": "references/business-patterns.md",
+      "checks": [
+        "粘贴与撤销",
+        "安全渲染",
+        "只读与销毁"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "components.visual-kit",
+      "category": "components",
+      "title": "公共可视化组件库",
+      "whenToUse": [
+        "共用物料",
+        "指标卡",
+        "统一业务图表",
+        "公共组件库"
+      ],
+      "technologies": [
+        "MetricCard",
+        "DataTable",
+        "FilterForm",
+        "TrendChart",
+        "TextBlock",
+        "WidgetFrame",
+        "widgets-react",
+        "widgets-vue"
+      ],
+      "route": "references/business-patterns.md",
+      "checks": [
+        "选择匹配宿主的压缩包",
+        "用同名记录和宿主回调验收",
+        "亮暗主题、尺寸、空数据与重试"
+      ],
+        "maturity": "verified",
+        "evidence": [{"kind":"validation","path":"docs/VALIDATION-0.5.md","claim":"React 18 和 Vue 3 的打包组件已在独立项目构建并用 Chrome 验证交互"}]
+    },
+    {
+      "id": "styling.theme",
+      "category": "styling",
+      "title": "组件主题与换肤",
+      "whenToUse": [
+        "深浅色",
+        "设计变量",
+        "暗色主题",
+        "换肤"
+      ],
+      "technologies": [
+        "CSS Variables",
+        "Design Tokens",
+        "ECharts"
+      ],
+      "route": "references/business-patterns.md",
+      "checks": [
+        "CSS 与图表共享主题",
+        "前景背景对比",
+        "多实例样式隔离"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "layout.handoff",
+      "category": "layout",
+      "title": "UI 设计交接与还原",
+      "whenToUse": [
+        "设计稿",
+        "设计交接",
+        "切图",
+        "UI交付",
+        "效果图",
+        "标注"
+      ],
+      "technologies": [
+        "Figma",
+        "SVG",
+        "PNG",
+        "design tokens"
+      ],
+      "route": "references/business-patterns.md",
+      "checks": [
+        "定稿与目标视口",
+        "专用素材与状态",
+        "窄屏及隐藏后补位"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "layout.motion",
+      "category": "layout",
+      "title": "过渡动画与状态保持",
+      "whenToUse": [
+        "新增",
+        "删除",
+        "移动",
+        "动效",
+        "过渡动画",
+        "中断"
+      ],
+      "technologies": [
+        "Web Animations API",
+        "FLIP",
+        "GSAP",
+        "CSS transition",
+        "animation"
+      ],
+      "route": "references/business-patterns.md",
+      "checks": [
+        "中间帧与最终布局",
+        "快速撤销与焦点",
+        "减少动态效果及卸载清理"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "data.i18n",
+      "category": "data",
+      "title": "多语言与本地化",
+      "whenToUse": [
+        "国际化",
+        "时区",
+        "单位",
+        "金额",
+        "翻译"
+      ],
+      "technologies": [
+        "i18n",
+        "Intl",
+        "i18next",
+        "vue-i18n"
+      ],
+      "route": "references/business-patterns.md",
+      "checks": [
+        "语言切换和缺失键",
+        "长文本与窄屏",
+        "数值精度与时区"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "framework.preact",
+      "category": "framework",
+      "title": "Preact 项目",
+      "whenToUse": [
+        "Preact 组件及兼容层"
+      ],
+      "technologies": [
+        "Preact",
+        "preact/compat"
+      ],
+      "route": "references/extended-platforms.md",
+      "checks": [
+        "核对 JSX 运行时",
+        "确认现有组件兼容性",
+        "验证事件和卸载"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "framework.solid",
+      "category": "framework",
+      "title": "Solid 项目",
+      "whenToUse": [
+        "SolidJS",
+        "细粒度响应式"
+      ],
+      "technologies": [
+        "SolidJS",
+        "Solid",
+        "SolidStart"
+      ],
+      "route": "references/extended-platforms.md",
+      "checks": [
+        "确认响应式依赖",
+        "生命周期清理",
+        "首屏恢复"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "framework.qwik",
+      "category": "framework",
+      "title": "Qwik 项目",
+      "whenToUse": [
+        "Qwik City 路由和交互"
+      ],
+      "technologies": [
+        "Qwik",
+        "Qwik City"
+      ],
+      "route": "references/extended-platforms.md",
+      "checks": [
+        "客户端恢复",
+        "序列化边界",
+        "路由刷新"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "framework.remix",
+      "category": "framework",
+      "title": "Remix 与路由应用",
+      "whenToUse": [
+        "Remix 嵌套路由与数据边界"
+      ],
+      "technologies": [
+        "Remix",
+        "React Router"
+      ],
+      "route": "references/extended-platforms.md",
+      "checks": [
+        "动态路由直达",
+        "错误边界",
+        "客户端导航"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "framework.lit",
+      "category": "framework",
+      "title": "Lit 组件",
+      "whenToUse": [
+        "Lit 自定义元素接入"
+      ],
+      "technologies": [
+        "Lit",
+        "LitElement"
+      ],
+      "route": "references/extended-platforms.md",
+      "checks": [
+        "属性与特性",
+        "Shadow DOM 样式",
+        "事件传播"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "framework.native",
+      "category": "framework",
+      "title": "React Native 与 Expo",
+      "whenToUse": [
+        "原生移动界面",
+        "Expo",
+        "React Native"
+      ],
+      "technologies": [
+        "React Native",
+        "Expo",
+        "Metro"
+      ],
+      "route": "references/extended-platforms.md",
+      "checks": [
+        "实际目标端",
+        "返回键与键盘遮挡",
+        "模拟和实机分开验证"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "framework.desktop",
+      "category": "framework",
+      "title": "桌面应用和嵌入宿主",
+      "whenToUse": [
+        "桌面前端",
+        "宿主桥接"
+      ],
+      "technologies": [
+        "Electron",
+        "Tauri",
+        "WebView"
+      ],
+      "route": "references/extended-platforms.md",
+      "checks": [
+        "前端与宿主权限",
+        "窗口重开",
+        "资源与事件清理"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "framework.micro",
+      "category": "framework",
+      "title": "微前端及多包工作区",
+      "whenToUse": [
+        "微前端",
+        "子应用",
+        "多包仓库"
+      ],
+      "technologies": [
+        "monorepo",
+        "workspace",
+        "qiankun",
+        "Module Federation",
+        "pnpm",
+        "Turbo",
+        "Nx"
+      ],
+      "route": "references/extended-platforms.md",
+      "checks": [
+        "定位实际子应用",
+        "依赖及样式隔离",
+        "重复挂载和销毁"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "quality.offline",
+      "category": "quality",
+      "title": "离线应用和弱网恢复",
+      "whenToUse": [
+        "断网",
+        "离线缓存",
+        "Service Worker"
+      ],
+      "technologies": [
+        "PWA",
+        "Service Worker",
+        "Cache Storage",
+        "IndexedDB"
+      ],
+      "route": "references/extended-platforms.md",
+      "checks": [
+        "离线与恢复",
+        "缓存更新",
+        "账号数据隔离"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "quality.seo",
+      "category": "quality",
+      "title": "搜索引擎与元数据",
+      "whenToUse": [
+        "服务端首屏",
+        "页面标题和分享摘要"
+      ],
+      "technologies": [
+        "SEO",
+        "SSR",
+        "canonical",
+        "Open Graph"
+      ],
+      "route": "references/extended-platforms.md",
+      "checks": [
+        "首屏 HTML",
+        "标题和链接",
+        "客户端导航后的更新"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "quality.delivery-review",
+      "category": "quality",
+      "title": "独立复核与结果收取",
+      "whenToUse": [
+        "复核任务",
+        "完成判定",
+        "补需求",
+        "中断续接"
+      ],
+      "technologies": [
+        "result.json",
+        "receipt.json",
+        "status",
+        "resume"
+      ],
+      "route": "references/workflow-runtime.md",
+      "checks": [
+        "复核原始验收条件",
+        "最新检查和全部修改文件",
+        "结果新鲜度与回执一致性"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "workflow.assist",
+      "category": "workflow",
+      "title": "AI 日常任务与复用选型",
+      "whenToUse": [
+        "项目画像",
+        "自动选择组件",
+        "验收建议",
+        "技术检索"
+      ],
+      "technologies": [
+        "assist.mjs",
+        "GitHub",
+        "本地项目组件"
+      ],
+      "route": "references/research.md",
+      "checks": [
+        "核对工程和可复用组件",
+        "先查官方与已有实现",
+        "按原始需求独立复查"
+      ],
+        "maturity": "verified",
+        "evidence": [{"kind":"test","path":"tests/assist.test.mjs","claim":"本地任务分析、版本冲突、设计交接及当前结果复核"}]
+    },
+    {
+      "id":"workflow.skill-integration",
+      "category":"workflow",
+      "title":"本机前端Skills按需融合与使用记录",
+      "whenToUse":["选择本机前端主流程与专项能力","确认Skill实际使用及缺失回退"],
+      "technologies":["frontend-evolution-delivery","按需专项Skills","内容指纹与使用声明"],
+      "route":"references/skill-routing.md",
+      "checks":["候选、已选择与实际应用分开记录","普通页面不误触发动效或Figma","Skills融合表与版本同步","前端范围不扩展到后端开发"],
+      "maturity":"verified",
+      "evidence":[{"kind":"validation","path":"docs/VALIDATION-0.2.md","claim":"本机有限Skills发现、路由和负例已实测；React/Vue任务记录实际FEDS使用，专项功能不等于已全量验证"}]
+    },
+    {
+      "id": "framework.react",
+      "category": "framework",
+      "title": "React 业务项目",
+      "whenToUse": [
+        "组件、Hooks、表单或现有 React 页面修改"
+      ],
+      "technologies": [
+        "React",
+        "CRA",
+        "Vite",
+        "React DOM"
+      ],
+      "route": "references/frameworks-react-next.md",
+      "checks": [
+        "确认真实入口与组件使用",
+        "沿用现有状态和样式",
+        "运行项目匹配的测试与浏览器检查"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "framework.next",
+      "category": "framework",
+      "title": "Next.js 项目",
+      "whenToUse": [
+        "已有 Next 路由、服务端渲染或客户端交互需求"
+      ],
+      "technologies": [
+        "Next.js",
+        "App Router",
+        "Pages Router"
+      ],
+      "route": "references/frameworks-react-next.md",
+      "checks": [
+        "识别实际路由形态和版本",
+        "检查服务端与客户端边界",
+        "按项目脚本验证构建和路由"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "framework.vue2",
+      "category": "framework",
+      "title": "Vue 2 项目",
+      "whenToUse": [
+        "现有 Vue 2 页面、组件或 Vuex 维护"
+      ],
+      "technologies": [
+        "Vue 2",
+        "Options API",
+        "Vuex"
+      ],
+      "route": "references/frameworks-vue-nuxt.md",
+      "checks": [
+        "确认实际 Vue 主版本",
+        "复用项目响应式与生命周期方式",
+        "不顺带迁移框架"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "framework.vue3",
+      "category": "framework",
+      "title": "Vue 3 项目",
+      "whenToUse": [
+        "现有 Vue 3 页面、组合函数或 Pinia 维护"
+      ],
+      "technologies": [
+        "Vue 3",
+        "Composition API",
+        "Pinia"
+      ],
+      "route": "references/frameworks-vue-nuxt.md",
+      "checks": [
+        "检查实际组件写法",
+        "校验响应式和清理逻辑",
+        "按项目命令与浏览器验证"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "framework.nuxt",
+      "category": "framework",
+      "title": "Nuxt 项目",
+      "whenToUse": [
+        "Nuxt 页面、组合函数或服务端渲染需求"
+      ],
+      "technologies": [
+        "Nuxt",
+        "Vue",
+        "SSR"
+      ],
+      "route": "references/frameworks-vue-nuxt.md",
+      "checks": [
+        "识别 Nuxt 与 Vue 实际版本",
+        "遵循路由和数据获取约定",
+        "检查 hydration 与目标路由"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "framework.angular",
+      "category": "framework",
+      "title": "Angular 项目",
+      "whenToUse": [
+        "Angular 组件、模板、表单或路由维护"
+      ],
+      "technologies": [
+        "Angular",
+        "Angular CLI",
+        "RxJS"
+      ],
+      "route": "references/frameworks-angular-svelte-astro.md",
+      "checks": [
+        "确认实际组件和模块结构",
+        "沿用项目 DI 与订阅方式",
+        "执行项目测试和模板检查"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "framework.svelte",
+      "category": "framework",
+      "title": "Svelte 项目",
+      "whenToUse": [
+        "Svelte 或 SvelteKit 页面交互需求"
+      ],
+      "technologies": [
+        "Svelte",
+        "SvelteKit"
+      ],
+      "route": "references/frameworks-angular-svelte-astro.md",
+      "checks": [
+        "确认版本与现有响应式写法",
+        "检查 SSR 和浏览器边界",
+        "执行已有检查和路由验证"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "framework.astro",
+      "category": "framework",
+      "title": "Astro 项目",
+      "whenToUse": [
+        "内容页、岛屿交互或混合框架组件需求"
+      ],
+      "technologies": [
+        "Astro",
+        "Islands",
+        "Content"
+      ],
+      "route": "references/frameworks-angular-svelte-astro.md",
+      "checks": [
+        "识别渲染模式与集成",
+        "只给必要组件增加交互",
+        "检查加载指令和构建"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "framework.uniapp",
+      "category": "framework",
+      "title": "uni-app 项目",
+      "whenToUse": [
+        "H5、小程序或 App 多端页面修改"
+      ],
+      "technologies": [
+        "uni-app",
+        "Vue",
+        "HBuilderX"
+      ],
+      "route": "references/frameworks-cross-platform.md",
+      "checks": [
+        "确认实际编译目标",
+        "识别页面配置和平台条件",
+        "按要求的平台分别验证"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "framework.taro",
+      "category": "framework",
+      "title": "Taro 项目",
+      "whenToUse": [
+        "已有 Taro 小程序或多端组件需求"
+      ],
+      "technologies": [
+        "Taro",
+        "React",
+        "Vue"
+      ],
+      "route": "references/frameworks-cross-platform.md",
+      "checks": [
+        "识别 Taro 版本和真实运行端",
+        "核对平台 API 与组件支持",
+        "验证目标端而非只看 H5"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "framework.vanilla",
+      "category": "framework",
+      "title": "普通 Web 页面",
+      "whenToUse": [
+        "原生 HTML、CSS、JavaScript 页面或轻量交互"
+      ],
+      "technologies": [
+        "HTML",
+        "CSS",
+        "JavaScript",
+        "TypeScript"
+      ],
+      "route": "references/frameworks-web-standards.md",
+      "checks": [
+        "找到真实入口和事件绑定",
+        "保持可访问语义和资源路径",
+        "验证浏览器行为与清理"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "framework.webcomponents",
+      "category": "framework",
+      "title": "Web Components",
+      "whenToUse": [
+        "已有自定义元素或跨框架原生组件接入"
+      ],
+      "technologies": [
+        "Custom Elements",
+        "Shadow DOM",
+        "Web Components"
+      ],
+      "route": "references/frameworks-web-standards.md",
+      "checks": [
+        "确认属性、事件与插槽契约",
+        "核对样式和表单边界",
+        "验证宿主框架集成"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "components.existing-system",
+      "category": "components",
+      "title": "现有 UI 与组件体系",
+      "whenToUse": [
+        "复用或扩展现有组件库与设计系统",
+        "常规表单、列表、表格与 CRUD 展示组件"
+      ],
+      "technologies": [
+        "Ant Design",
+        "Element Plus",
+        "Element UI",
+        "Vant",
+        "MUI",
+        "TDesign",
+        "Arco",
+        "自有组件"
+      ],
+      "route": "references/components-data-resources.md",
+      "checks": [
+        "以源码导入和实际页面为证据",
+        "复用项目组件和主题",
+        "验证受影响状态与交互"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "components.real-assets",
+      "category": "components",
+      "title": "真实资源与数据展示契约",
+      "whenToUse": [
+        "高保真页面、业务图标、标题标记或资料到 UI 的映射"
+      ],
+      "technologies": [
+        "图片",
+        "SVG",
+        "设计稿",
+        "项目资源"
+      ],
+      "route": "references/components-data-resources.md",
+      "checks": [
+        "定位已验证资源",
+        "记录展示项与字段口径",
+        "关键资源缺失时暂停对应实现"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "styling.css-modules",
+      "category": "styling",
+      "title": "CSS 与预处理样式",
+      "whenToUse": [
+        "现有样式、响应式或页面局部布局调整"
+      ],
+      "technologies": [
+        "CSS",
+        "CSS Modules",
+        "Less",
+        "Sass"
+      ],
+      "route": "references/styling-state.md",
+      "checks": [
+        "确认样式作用域",
+        "避免无关全局覆盖",
+        "检查不同视口与交互状态"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "styling.tailwind",
+      "category": "styling",
+      "title": "Tailwind 样式项目",
+      "whenToUse": [
+        "现有 utility 类和设计令牌维护"
+      ],
+      "technologies": [
+        "Tailwind CSS",
+        "Utility CSS"
+      ],
+      "route": "references/styling-state.md",
+      "checks": [
+        "识别实际版本和配置",
+        "核对类提取与主题规则",
+        "运行宿主构建与页面检查"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "styling.css-in-js",
+      "category": "styling",
+      "title": "CSS-in-JS 项目",
+      "whenToUse": [
+        "现有组件样式或主题对象调整"
+      ],
+      "technologies": [
+        "styled-components",
+        "Emotion",
+        "CSS-in-JS"
+      ],
+      "route": "references/styling-state.md",
+      "checks": [
+        "沿用现有主题和样式方式",
+        "核对 SSR 及样式注入",
+        "验证作用域与产物"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "state.existing-store",
+      "category": "state",
+      "title": "页面与共享状态",
+      "whenToUse": [
+        "状态管理、缓存或组件间同步需求"
+      ],
+      "technologies": [
+        "Recoil",
+        "Redux Toolkit",
+        "Zustand",
+        "Context",
+        "Pinia",
+        "Vuex",
+        "NgRx",
+        "Svelte stores"
+      ],
+      "route": "references/styling-state.md",
+      "checks": [
+        "确认真实读写链",
+        "区分服务端、页面和业务状态",
+        "验证生命周期与状态保持"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "data.api-contract",
+      "category": "data",
+      "title": "接口契约与字段映射",
+      "whenToUse": [
+        "接口联调、列表表单、指标转换或真实数据接入",
+        "CRUD、列表查询、表单提交与字段映射"
+      ],
+      "technologies": [
+        "fetch",
+        "Axios",
+        "GraphQL",
+        "REST",
+        "tRPC"
+      ],
+      "route": "references/api-routing.md",
+      "checks": [
+        "展示项到 API 方法到后端路径",
+        "确认字段、单位和空值",
+        "验证加载、异常和权限"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "data.realtime",
+      "category": "data",
+      "title": "实时消息与缓存",
+      "whenToUse": [
+        "WebSocket、SSE、轮询或请求缓存维护"
+      ],
+      "technologies": [
+        "WebSocket",
+        "SSE",
+        "轮询",
+        "TanStack Query",
+        "SWR"
+      ],
+      "route": "references/api-routing.md",
+      "checks": [
+        "核对消息和失效契约",
+        "清理重连、定时器和订阅",
+        "验证重复、乱序与中断"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "routing.permissions",
+      "category": "routing",
+      "title": "路由与权限",
+      "whenToUse": [
+        "导航入口、路由守卫、菜单或按钮权限修改"
+      ],
+      "technologies": [
+        "React Router",
+        "Vue Router",
+        "Next Router",
+        "Nuxt Router",
+        "Angular Router"
+      ],
+      "route": "references/api-routing.md",
+      "checks": [
+        "读取项目真实权限语义",
+        "核对页面与动作边界",
+        "验证允许和拒绝场景"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "visualization.charts",
+      "category": "visualization",
+      "title": "图表组件",
+      "whenToUse": [
+        "趋势、对比、分布或已有图表维护"
+      ],
+      "technologies": [
+        "ECharts",
+        "D3",
+        "Chart.js",
+        "AntV"
+      ],
+      "route": "references/charts-maps-3d.md",
+      "checks": [
+        "确认字段与图表语义",
+        "核对单位、空值和 tooltip",
+        "验证 resize 与实例清理"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "visualization.maps",
+      "category": "visualization",
+      "title": "地图组件",
+      "whenToUse": [
+        "已有地图、图层、标注或空间数据需求"
+      ],
+      "technologies": [
+        "MapLibre",
+        "Mapbox",
+        "OpenLayers",
+        "Leaflet",
+        "AMap"
+      ],
+      "route": "references/charts-maps-3d.md",
+      "checks": [
+        "确认坐标系与业务区域",
+        "核对授权和图层资源",
+        "验证缩放、交互与清理"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "visualization.3d",
+      "category": "visualization",
+      "title": "三维与外部场景联动",
+      "whenToUse": [
+        "已有三维场景、渲染器或 UE 消息联动"
+      ],
+      "technologies": [
+        "Three.js",
+        "Babylon.js",
+        "WebGL",
+        "UE 联动"
+      ],
+      "route": "references/charts-maps-3d.md",
+      "checks": [
+        "读取模型资源与消息契约",
+        "控制加载和渲染生命周期",
+        "验证交互与性能"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "quality.browser",
+      "category": "quality",
+      "title": "真实浏览器检查",
+      "whenToUse": [
+        "可见 UI、交互、响应式或浏览器故障验证"
+      ],
+      "technologies": [
+        "Playwright",
+        "浏览器工具",
+        "Chrome",
+        "WebKit"
+      ],
+      "route": "references/quality-layout.md",
+      "checks": [
+        "验证实际目标页面",
+        "检查 console 和 network",
+        "记录视口、操作和未覆盖项"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "quality.a11y",
+      "category": "quality",
+      "title": "可访问性检查",
+      "whenToUse": [
+        "表单、弹窗、键盘、焦点或语音入口开发"
+      ],
+      "technologies": [
+        "语义 HTML",
+        "ARIA",
+        "axe",
+        "键盘与屏幕阅读器"
+      ],
+      "route": "references/quality-layout.md",
+      "checks": [
+        "检查标签和键盘路径",
+        "验证焦点与关闭恢复",
+        "保留可用文字或手动入口"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "quality.performance",
+      "category": "quality",
+      "title": "前端性能",
+      "whenToUse": [
+        "渲染、加载、图表、长列表或资源性能问题"
+      ],
+      "technologies": [
+        "Performance API",
+        "Lighthouse",
+        "浏览器 Performance",
+        "虚拟列表"
+      ],
+      "route": "references/quality-layout.md",
+      "checks": [
+        "先测实际瓶颈",
+        "控制请求、渲染和资源成本",
+        "比较改动前后证据"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "quality.regression",
+      "category": "quality",
+      "title": "研发验证与回归",
+      "whenToUse": [
+        "功能修复、公共组件或逻辑改动"
+      ],
+      "technologies": [
+        "项目 lint",
+        "TypeScript",
+        "Vitest",
+        "Jest",
+        "研发 build"
+      ],
+      "route": "references/quality-layout.md",
+      "checks": [
+        "执行范围匹配的现有检查",
+        "区分基线失败和新增问题",
+        "不执行部署与发布"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "layout.business",
+      "category": "layout",
+      "title": "普通业务页布局",
+      "whenToUse": [
+        "常规列表、表单、详情页和页面区块调整"
+      ],
+      "technologies": [
+        "Flex",
+        "Grid",
+        "业务组件",
+        "响应式"
+      ],
+      "route": "references/quality-layout.md",
+      "checks": [
+        "保留正常页面结构",
+        "优先结构化布局",
+        "验证内容变化与窄屏"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "layout.dashboard",
+      "category": "layout",
+      "title": "固定大屏布局",
+      "whenToUse": [
+        "有明确舞台尺寸与真实素材的大屏需求"
+      ],
+      "technologies": [
+        "固定画布",
+        "图表",
+        "真实 SVG 与背景",
+        "Flex",
+        "Grid"
+      ],
+      "route": "references/quality-layout.md",
+      "checks": [
+        "确认设计基准和缩放策略",
+        "业务内容与装饰层分别布局",
+        "验证真实资源和目标尺寸"
+      ],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "ai.agent-sdk-mcp",
+      "category": "ai",
+      "title": "客户端智能体SDK与MCP工具集成",
+      "whenToUse": ["接入客户智能体SDK、MCP或工具事件", "替换模型提供方并保留业务执行边界"],
+      "technologies": ["Agent SDK", "MCP", "工具Schema", "会话事件", "SDK交付版本与指纹"],
+      "route": "references/agent-sdk-mcp.md",
+      "checks": ["核对SDK实物版本和运行工程", "确认唯一副作用执行者与真实参数映射", "区分工具受理、执行、渲染和未知状态", "校验取消、重复、旧会话与重连不重放"],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "ai.mcp-external",
+      "category": "ai",
+      "title": "多MCP服务登记、契约核查与受控调用",
+      "whenToUse": ["接入或调试外部MCP服务", "多个MCP的工具同名、协议升级或Schema变化"],
+      "technologies": ["MCP", "stdio", "Streamable HTTP", "服务指纹", "工具允许列表", "输入输出Schema"],
+      "route": "references/mcp-bidirectional.md",
+      "checks": ["固定serviceId与命令/地址及凭据引用，不接受模型传任意目标", "明确协议版本并核对服务/Schema指纹与资源权限", "保留isError，写超时未知不自动重放", "实际服务与模拟连接器分别留证"],
+      "maturity": "guided",
+      "evidence": [{"kind":"validation","path":"docs/VALIDATION-0.4.md","claim":"配套工程已验证官方本地filesystem与受控连接器；通用Skill提供接入规则，不包含该服务或保证任意外部MCP兼容"}]
+    },
+    {
+      "id": "ai.mcp-frontend",
+      "category": "ai",
+      "title": "向主AI提供前端MCP工具与可恢复页面操作",
+      "whenToUse": ["把前端能力作为MCP工具交给主AI", "多页面目标隔离、幂等操作、回执和重启恢复"],
+      "technologies": ["MCP", "targetId", "operationId", "baseRevision", "WebSocket", "持久状态", "stdio桥"],
+      "route": "references/mcp-bidirectional.md",
+      "checks": ["身份来自可信会话，多标签/身份/项目目标隔离", "预检不修改；执行、查询、取消和撤销语义独立", "原子持久化、当前连接版本ACK、重启不重放", "页面rendered不能证明UE执行或实际播放结束"],
+      "maturity": "guided",
+      "evidence": [{"kind":"validation","path":"docs/VALIDATION-0.4.md","claim":"配套React运行时与真实Chrome/协议链已验证；其他业务框架、公司主AI配置及UE需目标环境验收"}]
+    },
+    {
+      "id": "ai.speech-host",
+      "category": "ai",
+      "title": "语音输入输出与UE嵌入宿主",
+      "whenToUse": ["ASR/TTS/RTC语音、数字人、唤醒与连续对话", "UE或内嵌浏览器的采音、播放、打断及讲解队列"],
+      "technologies": ["ASR", "TTS", "RTC", "UE", "麦克风与播放器", "媒体事件"],
+      "route": "references/speech-ue.md",
+      "checks": ["确认唯一采音/播音归属与真实宿主能力", "区分云端完成和终端实际播完", "验证固定长稿、分段、续问、回声和打断", "区分客户端来源、服务出口与RTC媒体网络", "缺设备或新SDK保留未验证条件"],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "quality.integration-contracts",
+      "category": "quality",
+      "title": "集成契约、环境证据与完成门禁",
+      "whenToUse": ["防止模拟通过冒充真实服务或UE实机通过", "对实时SDK、工具或语音建立结构化验收与结果"],
+      "technologies": ["integrationRequirement", "integrationContracts", "integrationEvidence", "事件关联", "证据指纹", "simulated/service/device"],
+      "route": "references/integration-evidence.md",
+      "checks": ["环境和完成语义严格匹配", "SDK版本/能力未知不报完成", "正常、取消迟到、重复、会话隔离、重连五场景", "finish/status/resume核验一致", "减少验收要求需要明确修订依据", "声明式证据不等于物理行为的独立证明"],
+      "maturity": "verified",
+      "evidence": [{"kind":"validation","path":"docs/VALIDATION-0.3.md","claim":"门禁程序、CLI正反例和普通任务兼容性已验证；不代表真实客户SDK、语音服务或UE实机通过"}]
+    },
+    {
+      "id": "workflow.project-provenance",
+      "category": "workflow",
+      "title": "实际工程、构建产物与运行目标核对",
+      "whenToUse": ["存在多个工程副本、SDK缓存或构建运行不一致", "修改已完成但用户页面仍是旧行为"],
+      "technologies": ["进程工作目录", "实际加载资源", "构建配置", "运行配置", "文件指纹"],
+      "route": "references/agent-sdk-mcp.md",
+      "checks": ["核对编辑、构建、运行、验收的实际对象", "版本查询参数不代替文件版本", "开发代理不等于生产代理", "只检查已指定目标，不全盘扫描或擅自部署"],
+      "maturity": "guided",
+      "evidence": []
+    },
+    {
+      "id": "ai.runtime-sdk",
+      "category": "ai",
+      "title": "普通业务组件的页内 AI 自定义",
+      "whenToUse": [
+        "给正常 React 或 Vue 业务组件增加文字或语音修改能力"
+      ],
+      "technologies": [
+          "Customizer SDK 0.3",
+        "React headless",
+        "Vue headless",
+        "可信 Manifest",
+        "语音网关"
+      ],
+      "route": "references/ai-customization.md",
+      "checks": [
+        "不强制通用画布或编辑工作台",
+        "检查组件能力白名单与状态保持",
+        "验证语音取消、版本冲突和模型配置"
+      ],
+      "maturity": "verified",
+      "evidence": [
+        {
+          "kind": "validation",
+          "path": "docs/VALIDATION.md",
+          "claim": "SDK 0.2 的 React/Vue 普通业务接入、布局与语音生命周期验证以该记录为准"
+        }
+      ]
+    },
+    {
+      "id": "research.unknown",
+      "category": "research",
+      "title": "未覆盖技术的研究路线",
+      "whenToUse": [
+        "现有路由未覆盖技术或 API、兼容性、许可无法确认"
+      ],
+      "technologies": [
+        "官方文档",
+        "维护者 GitHub 仓库",
+        "实际版本与许可证"
+      ],
+      "route": "references/research.md",
+      "checks": [
+        "定位项目实际用法与版本",
+        "审核资料和代码再决定依赖",
+        "关键事实不明时标记 blocked"
+      ],
+      "maturity": "research",
+      "evidence": []
+    },
+    {
+      "maturity": "verified",
+      "evidence": [{"kind":"validation","path":"docs/VALIDATION.md","claim":"本地任务接收、项目探测、重复任务和中断续接通过真实脚本及代表性任务验证；CLI子进程限制按记录说明"}],
+      "whenToUse": [
+        "接收上游 AI 前端任务",
+        "重复任务、中断或续接"
+      ],
+      "checks": [
+        "校验 ID 与输入内容",
+        "识别项目真实入口与规则",
+        "从当前状态继续而非重复覆盖"
+      ],
+      "title": "任务接收、项目识别与续接",
+      "route": "references/workflow-runtime.md",
+      "category": "workflow",
+      "id": "workflow.task-runtime",
+      "technologies": [
+        "任务 JSON 契约",
+        "本地任务状态",
+        "项目 probe"
+      ]
+    },
+    {
+      "maturity": "verified",
+      "evidence": [{"kind":"validation","path":"docs/VALIDATION.md","claim":"声明范围内的计划、检查、证据与结果判定通过真实命令及失败/过期负例验证，不替代业务审查"}],
+      "whenToUse": [
+        "把需求变成可执行前端任务",
+        "判断是否达到完成门槛"
+      ],
+      "checks": [
+        "先补业务语义与范围缺口",
+        "验证实际检查与失败修复",
+        "结果文件保留 context 与 sourceRouting"
+      ],
+      "title": "需求澄清、计划、证据与结果回传",
+      "route": "references/workflow-runtime.md",
+      "category": "workflow",
+      "id": "workflow.delivery-gates",
+      "technologies": [
+        "验收映射",
+        "真实命令检查",
+        "本地结果文件"
+      ]
+    },
+    {
+      "maturity": "verified",
+      "evidence": [{"kind":"validation","path":"docs/VALIDATION.md","claim":"便携包、安装、幂等、版本更新备份、本地修改保护及目录同步已通过自动检查和实际解压校验"}],
+      "whenToUse": [
+        "分享、安装或更新工作流",
+        "新增或修改可复用能力"
+      ],
+      "checks": [
+        "验证包与目标目录",
+        "保护未管理内容与本地修改",
+        "目录、参考、证据、测试和 CHANGELOG 同步"
+      ],
+      "title": "安装更新与持续能力清单",
+      "route": "references/workflow-runtime.md",
+      "category": "workflow",
+      "id": "workflow.maintenance",
+      "technologies": [
+        "便携 Node CLI",
+        "校验和",
+        "能力目录生成"
+      ]
+    }
+  ]
+}

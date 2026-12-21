@@ -1,0 +1,11 @@
+* text=auto eol=lf
+resources/** -text whitespace=cr-at-eol
+src/brand/** -text
+*.png binary
+*.zip binary
+*.ico binary
+*.tgz binary
+sdk/packages/** -text whitespace=cr-at-eol
+docs/design/p2.html -text whitespace=cr-at-eol
+docs/design/p2.workflow.json -text
+scripts/*.ps1 text eol=lf

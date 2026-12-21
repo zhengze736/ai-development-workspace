@@ -1,67 +1,88 @@
-# AI Development Workspace Community
+# AI Development Workspace
 
-在 Windows 本机管理项目、岗位资料、客户端对话和验收记录。你可以一直在熟悉的客户端开发，需要核对文件或跟进多个项目时再打开工作台。
+让团队的工作流、组件和经验进入下一次开发，并用真实文件与验收记录检查交付结果。
 
-## 下载
+AI Development Workspace 是 Windows 本地桌面应用。你可以在工作台内发起任务，也可以留在 Codex、DeepSeek Harness、Antigravity 或 Orca 开发，回到工作台核对改动。自己的项目、工作台数据和模型账号分别管理。
 
-[下载 Windows x64 安装程序](https://github.com/zhengze736/ai-development-workspace/releases/download/v0.6.0/AI-Development-Workspace-Community-Setup-0.6.0.exe) · [下载 SHA-256 校验文件](https://github.com/zhengze736/ai-development-workspace/releases/download/v0.6.0/AI-Development-Workspace-Community-Setup-0.6.0.exe.sha256) · [查看全部版本](https://github.com/zhengze736/ai-development-workspace/releases)
+[快速上手](docs/AI%20收录与团队使用.md) · [完整使用手册](docs/使用手册.md) · [开发与测试](docs/维护与验收.md) · [P2 设计提案](docs/P2.md) · [GitHub Releases](https://github.com/zhengze736/ai-development-workspace/releases) · [MIT](LICENSE)
 
-当前版本 **v0.6.0**，适用于 Windows 10/11 x64。此仓库用于分发社区版安装程序和使用说明。请下载上方安装程序，GitHub 自动生成的 Source code 压缩包只包含本仓库中的文件。
+![工作台从隔离示例工程中提取可复用组件与调用位置](docs/操作图/91-components.png)
 
-- `AI-Development-Workspace-Community-Setup-0.6.0.exe`
+## 第一次使用
 
-- SHA-256  `7a43858b34da981dac9738de809e155914ca3b4cc9d6860663b03ed845608563`
+1. **安装或从源码启动。** Windows x64 安装文件见 [Releases](https://github.com/zhengze736/ai-development-workspace/releases)。找不到所需版本时可以直接使用下方的源码构建方法。安装前核对发布者、版本和 SHA-256。目前提供的本地构建未做代码签名。
+2. **添加项目。** 选择一个自己有权限的工程。已有项目可保留原有规则和目录。也支持从本机 Orca 关联 Git 工作树。
+3. **收录一份经验。** 打开「研发资产库 → AI 收录」，粘贴经验或选择文件。核对发送内容，选择已配置的模型。也能手动编写或导入。
+4. **在真实需求中复用。** 点击「保存并使用」，核对任务中的资料版本和验收条件。希望直接在另一个 AI 客户端查询时，先在「客户端接入」中授权，并在客户端调用 `adw_list` 检查。
+5. **复核结果。** 外部客户端开发前先记录基线。开发后检查文件变化、指定组件的引用和实际测试结果。验收后可以按项目开启经验整理，确认后再复用。
 
-## 01 安装与使用
+试试在「AI 收录」粘贴这段示例规则。
 
-1. 从可信发布者的 GitHub Releases 下载 Windows x64 安装程序和对应的 `.sha256` 文件。用 PowerShell 的 `Get-FileHash -Algorithm SHA256` 核对安装文件。校验值一致只能说明文件与发布记录一致，请另行确认来源。当前安装包未做代码签名。
-2. 运行安装程序，选择当前位置或其他磁盘。社区版有独立的数据目录，不读取内部版的任务数据库。
-3. 在“AI 与设置”检查自己的 Codex、DeepSeek Harness 或 Antigravity。模型服务和额度由客户端提供。安装包带有本机资料工具所需的运行时。业务工程和第三方脚本仍需各自的环境。
-4. 点“添加项目”，选择真实的工程根目录。登记时不重写已有工程。需要新建目录时选“新建项目”。项目文件和用户资料目录请放在两个独立位置。
+> 设备表格跨页保留选择，用业务编号识别行。重新排序后保持选择，切换作业区时清空。请生成可操作的验收条件。
 
-## 02 配置岗位资料
+![核对资料名称、岗位、实际用法和验收要点](docs/操作图/101-result.png)
 
-随包提供前端设计、网页测试和 MCP 开发 3 个开源 Skill、项目体检插件和工作台资料服务。安装后进入“能力中心”，按来源、岗位筛选并查看同一能力的不同版本。检测不会自行执行脚本、连接服务或复制凭据。 社区版不包含内部工作流、组件库、客户设计素材、个人记忆或账号。
+## 从源码启动
 
-选“多个来源”或“来源有差异”，展开卡片核对。技能按名称和入口内容、插件按标识、MCP 按名称和可比较的连接目标分组。同名但实现不同的条目保留各自入口、状态和授权。仅凭用途相似不会合并。
+建议 Windows 10/11 x64、Node.js 24、npm 和 Git。使用仓库根目录打开 WebStorm。首次安装需要访问 npm、Electron 和 CodeGraph 的下载源。
 
-换机时点“导出组合”保存 JSON。新电脑点“导入组合”，按内容指纹匹配本机已启用的资料，再带入草稿。默认不附带文件、凭据、记忆和授权。需要携带自定义资料时可单独勾选，先核对许可与内容，再复制整个导出目录。新电脑核对附件后手动登记，默认停用。
+```powershell
+git clone https://github.com/zhengze736/ai-development-workspace.git
+cd ai-development-workspace
+npm ci
+npm run tools:prepare
+npm run dev
+```
 
-可使用 adw_list 查看授权清单、adw_search 搜索资料、adw_files 查看文件列表、adw_read 读文件、adw_memory 查授权记忆、adw_project_check 检查工程入口。最后两项分别需要勾选记忆来源和项目体检插件。
+`tools:prepare` 下载并校验指定版本的 Windows CodeGraph 运行时。已有对应官方压缩包时可将 `ADW_CODEGRAPH_ARCHIVE` 指向该文件。只浏览资产或使用本地组件时无需购买模型服务。模型操作需要自行配置客户端或本机兼容接口，外部模型可能联网并计费。
 
-开源技能来自 [Anthropic Skills](https://github.com/anthropics/skills/tree/c82f95bc9d46711013adb11f692bcd915f559ce0/skills)。许可全文保存在每份技能的 LICENSE.txt 中。
+### 选择发行版
 
-| 类型 | 在目录根部准备的文件 |
+| 发行版 | 内置资料 | Windows 数据目录名 |
+| --- | --- | --- |
+| Open · 开源完整版 | 17 项，包含完整前端工作流、公共组件库、岗位模板、技能与本机工具 | `AI Development Workspace Open` |
+| Community · 轻量版 | 5 项，包含三份上游技能、项目体检、工作台资料服务 | `AI Development Workspace Community` |
+
+两种发行版均从本仓库构建，使用各自的安装标识、资料和数据库。旧版 `AI Development Workspace` 的资料不会被自动导入。跨环境复用请通过「导出组合 / 导入组合」或指定的同步目录。接收方需自行核对内容和重新授权。
+
+## 源码地图
+
+| 想了解的能力 | 从这里开始 |
 | --- | --- |
-| 工作流 | WORKFLOW.md、SKILL.md 或 README.md，写明输入、步骤和验收条件 |
-| 技能 | SKILL.md，写明用途和使用范围 |
-| 组件、样式和素材 | README.md 以及可复用文件，注明调用方式和许可范围 |
-| 声明式插件 | README.md 或 plugin.json，提供模板或说明 |
-| MCP 服务 | mcp.json，仅登记受支持的本机服务 |
+| 桌面界面、资料库、任务、设置 | [src/renderer](src/renderer) |
+| Electron 本机服务、SQLite、执行器、验收 | [src/desktop](src/desktop) |
+| 任务、岗位、资料和进程间接口 | [src/shared](src/shared) |
+| 可安装的前端工作流 0.5.0 | [使用入口](resources/01%20工作流/前端自动化开发/0.5.0/START.md) · [执行脚本](resources/01%20工作流/前端自动化开发/0.5.0/scripts) |
+| React 与 Vue 组件、布局内核、数据协议 | [8 个 SDK 包的源码与测试](sdk/README.md) · [接入示例](resources/02%20组件库/公共可视化组件库/0.3.0/examples) |
+| 其他岗位工作流、样式、Skills、插件、MCP | [resources](resources) · [资源接入规范](docs/资源接入规范.md) |
+| 模型整理、历史提炼和团队目录同步 | [整理服务](src/desktop/organizer.ts) · [提炼服务](src/desktop/experience.ts) · [同步服务](src/desktop/team-sync.ts) |
+| Orca、工作台的只读 MCP、DeepSeek 桌面扩展 | [Orca](src/desktop/orca.ts) · [MCP](src/desktop/client-tools.ts) · [DeepSeek](integrations/deepseek) |
+| 原始图标、说明及回归测试 | [品牌文件](src/brand) · [文档](docs) · [测试](tests) |
 
-在首页或项目页打开“客户端接入”。选择项目和岗位，勾选资料，按需选择允许检索的记忆来源，检查将要写入的路径，点“启用本项目岗位”。工作台会在工程内创建 `.agents/skills/adw-岗位名/SKILL.md`，不覆盖用户维护的同名文件。
+完整前端工作流之外的岗位流程含起步模板。复杂 UE 工程、真实硬件、企业 API、模型服务、代码签名和生产环境需要使用方自行接入。仓库不包含业务项目、账号、用户记忆、任务数据库和本机升级偏好。
 
-在客户端打开同一工程的新对话，直接说明“请使用 adw-frontend，先列出已授权资料，再按工作流处理本次需求”。不同岗位的实际名称以界面为准。客户端若不自动发现技能，请打开“客户端接入”，复制草稿，或在“本机工具与 MCP 配置”里按说明接入只读工具。每台电脑分别授权，不要将本机配置和私有路径提交到仓库。
+## 校验与构建
 
-## 03 在客户端开发
+```powershell
+npm run compare:resources
+npm run sdk:install
+npm run verify:all
+npm run package:win
+npm run test:packaged
+npm run share
+```
 
-- Codex 可以预填指定项目的草稿。确认后在客户端发送。也可在工作台发送正式任务，完成后按你的选择停留或打开原对话。
-- DeepSeek Harness 可复制草稿并打开程序，选择工程后粘贴。通过工作台直接发起桌面对话，需要先在设置中安装随包扩展，并重启 DeepSeek。
-- Antigravity 可以打开预填的桌面草稿，发送前核对所选项目。需要在工作台接收结果时，选择工作台自动执行。命令行对话和桌面草稿独立。
+- `npm run verify` 运行工作台的静态检查、单元和隔离桌面测试。`verify:all` 额外运行前端工作流和 SDK 测试、重建八个包并比对内容。
+- `npm run package:win` 生成开源完整版安装程序。`npm run share` 生成 Windows 交付包、源码包和校验文件。输出在 `delivery/版本号/`。
+- `npm run package:github` 和 `npm run test:github` 单独构建、检查 Community。命令本身不会向仓库发布文件。
+- 常规回归使用隔离的示例数据与模拟模型。名称含 `live` 的专项测试可能访问真实服务。请先阅读相应测试文件和[安全说明](SECURITY.md)。
 
-通过“个人记忆”连接本机 Markdown 或 Obsidian 资料库。请只选择可发送给模型的内容。工作台不会自动在各客户端安装第三方可执行插件，不会自动批准需要你确认的操作。
+## 研发方向
 
-## 04 跟进与验收
+当前版本 **v0.8.0** 已有资产管理、客户端接入、验收和经验整理。下一阶段拟让一条需求产生可核对的方案、按依赖执行的任务和本机预览。详见 [P2 设计与验收标准](docs/P2.md)。图中流程为设计提案。
 
-已经在 Codex 开始开发时，点“关联 Codex 对话”，选择同一项目和目标对话。也可粘贴客户端复制的链接。工作台记录关联时的文件版本，刷新后可以查看近期消息。关联不会重新发送需求。
+[![P2 设计提案](docs/design/p2.png)](docs/P2.md)
 
-开发完成后点“发起本地复核”，输入每一项可核实的结果。文件比对包含该目录内的其他改动，无法追溯关联前的文件差异。请核对实际结果、补充测试记录，再逐项验收。本地交付和版本切换仅适用于受支持的静态站点。
+## 贡献与许可
 
-删除任务后可在“全部任务 → 回收站”恢复。该操作保留工程文件及客户端历史。
-
-## 05 更新与隐私
-
-**离线更新**　在“AI 与设置 → 版本更新”选择本机更新包。将同名的 .exe 和 .exe.sha256 放在一起。**在线更新**　确认“版本更新”里的 GitHub 仓库后，可手动查询或选择启动时检查。应用只访问公开发布记录。如果仓库尚未公开，请用有访问权限的账号在 GitHub 下载，再使用离线更新。下载后核对发布者、文件版本和摘要。点“准备安装”，确认后备份数据库并打开安装向导。当前安装程序未签名，需独立核实来源。从 0.5.0 首次升级到本版，请先保存工作并关闭旧程序，再运行新版安装包。
-
-用户资料在 Windows 文档目录下的 `AI Development Workspace Community`。索引和任务数据库在 `%APPDATA%\AI Development Workspace Community`。升级前可在退出程序后备份这两个目录和独立的项目仓库。私有数据库、工具配置、记忆和客户代码请勿放进 GitHub 发布附件。
-
+请阅读 [贡献说明](CONTRIBUTING.md)、[安全与隐私](SECURITY.md) 和 [版本发布说明](docs/GitHub发布与升级.md)。原创代码与文档采用 [MIT](LICENSE)。第三方组件、技能与运行时按[各自的许可](THIRD_PARTY_NOTICES.md)分发。

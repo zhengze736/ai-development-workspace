@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Dispatch-system frontend result",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "taskId",
+    "status",
+    "deployment",
+    "summary",
+    "changedFiles",
+    "acceptance",
+    "checks",
+    "remaining",
+    "context",
+    "sourceRouting"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "workflowVersion": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "taskId": {
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "completed",
+        "needs_input",
+        "blocked",
+        "failed"
+      ]
+    },
+    "deployment": {
+      "const": false
+    },
+    "summary": {
+      "type": "string",
+      "maxLength": 2000
+    },
+    "changedFiles": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "acceptance": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "text",
+          "required",
+          "status",
+          "evidenceIds"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "passed",
+              "failed",
+              "not_run"
+            ]
+          },
+          "evidenceIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string"
+          },
+          "integrationRequirement": {
+            "$ref": "integration.schema.json#/$defs/requirement"
+          }
+        }
+      }
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "remaining": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "context": {
+      "type": "object"
+    },
+    "sourceRouting": {
+      "type": "object"
+    },
+    "baseline": {
+      "type": "object"
+    },
+    "completedAt": {
+      "type": "string"
+    },
+    "integrationVerification": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "$ref": "integration.schema.json#/$defs/report"
+      }
+    }
+  }
+}

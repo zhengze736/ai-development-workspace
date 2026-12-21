@@ -1,0 +1,59 @@
+{
+  "version": "0.3.0",
+  "components": [
+    {
+      "name": "DataTable",
+      "label": "数据表格",
+      "terms": ["表格","列表","数据表","分页","行选择","搜索","筛选记录","导出","table","datagrid","pagination","list"],
+      "inputs": ["rows", "columns", "rowKey", "selectedKeys", "onSelectionChange", "query", "onQueryChange"],
+      "supports": "本地文本筛选、可见列、密度、按稳定行 ID 选择、空态和重试",
+      "host": "分页与服务端查询、文件导出、业务权限。跨页选择由宿主维护。",
+      "checks": ["用同名不同 ID 的两条记录验证独立选择","无匹配时出现空态，清空后恢复"]
+    },
+    {
+      "name": "FilterForm",
+      "label": "筛选表单",
+      "terms": ["表单","筛选","输入框","下拉框","下拉选择器","按区域查询","查询条件","form","filter","select"],
+      "inputs": ["fields", "columns", "initialValues", "values", "onValuesChange", "onSubmit"],
+      "supports": "文本、数字、选择、必填、禁用、单双列、宿主提交回调",
+      "host": "字段映射、复杂校验、提交接口、失败恢复和跨页面草稿",
+      "checks": ["验证必填和禁用项","输入后切换布局，核对草稿及提交值"]
+    },
+    {
+      "name": "TrendChart",
+      "label": "趋势图",
+      "terms": ["图表","趋势","折线","柱状","曲线","chart","echarts","trend"],
+      "inputs": ["points", "chartType", "seriesName", "showGrid", "theme"],
+      "supports": "单系列折线和柱状图、主题、尺寸变化及空态",
+      "host": "指标口径、单位和实际数据。多系列、地图或三维场景另查项目与成熟图表库。",
+      "checks": ["检查零值、空值与空数组","验证容器尺寸变化和卸载"]
+    },
+    {
+      "name": "MetricCard",
+      "label": "指标卡",
+      "terms": ["指标","统计卡","数字卡","汇总卡","metric","kpi"],
+      "inputs": ["value", "unit", "caption", "theme"],
+      "supports": "数值或已格式化文本、单位、说明",
+      "host": "汇总计算、精度、日期范围和单位换算",
+      "checks": ["零值与缺失值可区分","长数值、单位与窄屏无裁切"]
+    },
+    {
+      "name": "TextBlock",
+      "label": "文本块",
+      "terms": ["文本块","说明文字","提示文字","文本组件","textblock"],
+      "inputs": ["text", "theme"],
+      "supports": "纯文本和自动换行",
+      "host": "文案、翻译、需要富文本时的净化与渲染策略",
+      "checks": ["长文本可读","特殊字符按文本显示"]
+    },
+    {
+      "name": "WidgetFrame",
+      "label": "通用容器",
+      "terms": ["公共组件","可视化","卡片容器","面板","空状态","空数据","加载","重试","错误状态","看板","大屏","dashboard","frame"],
+      "inputs": ["title", "status", "message", "onRetry", "theme"],
+      "supports": "加载、空、失败、重试、正常内容与亮暗主题",
+      "host": "异步请求、状态来源、权限和重试动作",
+      "checks": ["检查加载、空数据、错误与重试","验证同页不同主题互不影响"]
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "react-jsx",
+    "noEmit": true,
+    "types": ["node", "vite/client"],
+    "paths": {
+      "@visual-customizer/core": ["./packages/core/src/index.ts"],
+      "@visual-customizer/react": ["./packages/react/src/index.tsx"],
+      "@visual-customizer/widgets-react": ["./packages/widgets-react/src/index.tsx"],
+      "@visual-customizer/widgets-shared": ["./packages/widgets-shared/src/index.ts"],
+      "@visual-customizer/widgets-vue": ["./packages/widgets-vue/src/index.ts"],
+      "@visual-customizer/vue": ["./packages/vue/src/index.ts"],
+      "@visual-customizer/client": ["./packages/client/src/index.ts"],
+      "@visual-customizer/presets": ["./packages/presets/src/index.ts"]
+    }
+  },
+  "include": ["packages", "apps", "tests", "*.config.ts"]
+}

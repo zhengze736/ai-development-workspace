@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>AI Development Workspace · Junction</title>
+  <desc>Three role paths, one human decision, one delivery line.</desc>
+  <rect id="background" x="3" y="3" width="58" height="58" rx="13.5" fill="#29233C"/>
+  <g fill="none" stroke="#F8F5FF" stroke-linecap="round" stroke-linejoin="round"><path id="role-upper" stroke-width="3.35" d="M18 18H22.3C27.2 18 29 21.35 31.7 26.4"/><path id="role-center" stroke-width="3.55" d="M14 34H21C23.2 34 25.3 33.7 27.2 33.2"/><path id="role-lower" stroke-width="3.35" d="M17 46H21.1C25.25 46 28.2 43.9 30.85 40.35"/><path id="delivery" stroke-width="3.55" d="M43.5 33.55H46.8Q49.6 33.55 52 31.55"/></g>
+  <circle id="decision" cx="35.45" cy="33.7" r="4.15" fill="#C9B5FF"/>
+</svg>
