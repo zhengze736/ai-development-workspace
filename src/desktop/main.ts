@@ -554,6 +554,21 @@ function register() {
       const error = await shell.openPath(path)
       if (error) throw Error(error)
     },
+    async openFeatures(mode) {
+      if (mode !== 'open' && mode !== 'locate') throw Error('请选择打开或定位表格。')
+      const path = join(packaged ? dirname(process.execPath) : join(assets, 'docs'), '工作台功能清单.xlsx')
+      if (!existsSync(path) || !noLink(path).isFile())
+        throw Error('未找到随程序安装的功能清单，请检查安装文件。')
+      if (mode === 'locate') {
+        shell.showItemInFolder(path)
+        return
+      }
+      const error = await shell.openPath(path)
+      if (error) {
+        shell.showItemInFolder(path)
+        throw Error('没有成功打开表格，已为你定位文件。')
+      }
+    },
     state: () => ({ ...runner.state(app.getVersion()), collector: organizer.state() }),
     async detect() {
       const info = await detectEngine(store.get<string>('setting', 'codex'))
@@ -641,6 +656,14 @@ function register() {
       return openAntigravityDraft(text, store.get<string>('setting', 'antigravityApp'))
     },
     openConversation: ({ id, seq }) => runner.openConversation(id, seq),
+    journeyPlan: (data) => runner.journeys.prepare(data),
+    journeySuggest: (token) => runner.journeys.suggest(token),
+    journeyDiscard: (token) => runner.journeys.discard(token),
+    journeyStart: (data) => runner.journeys.start(data),
+    async journeyPreview(id) {
+      await runner.journeys.preview(id, (p, bundle) => previewProject(p, win, !!isolated, bundle))
+      notify(id)
+    },
     start: (input) => {
       if (
         input.destination === 'desktop' &&

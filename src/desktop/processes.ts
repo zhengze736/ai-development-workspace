@@ -212,12 +212,21 @@ export class Events {
   failure = ''
   completed = false
   changes = 0
-  constructor(private log: (s: string) => void) {}
+  constructor(
+    private log: (s: string) => void,
+    private started?: (id: string) => void,
+  ) {}
   line = (line: string, stderr: boolean) => {
     if (stderr || !line.trim()) return
     try {
       const event = JSON.parse(line)
       const item = event?.item
+      if (
+        event.type === 'thread.started' &&
+        typeof event.thread_id === 'string' &&
+        /^[a-z0-9-]{12,80}$/i.test(event.thread_id)
+      )
+        this.started?.(event.thread_id)
       if (event.type === 'turn.started') this.log('Codex 正在处理需求')
       if (event.type === 'turn.completed') {
         this.completed = true

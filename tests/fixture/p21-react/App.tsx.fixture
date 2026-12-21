@@ -1,0 +1,15 @@
+import {useState} from 'react'
+import {DataTable} from '@visual-customizer/widgets-react'
+import '@visual-customizer/widgets-react/styles.css'
+import {equipment, displayDate} from './records'
+
+const columns=[{key:'id',label:'编号'},{key:'name',label:'设备名称'},{key:'area',label:'区域'},{key:'state',label:'巡检结果'}]
+export default function App(){
+ const [date, setDate] = useState(false)
+ return <main>
+   <header><span>现场作业 · 验收示例数据</span><h1>设备巡检</h1>
+   <button onClick={()=>setDate(v=>!v)}>查看巡检日</button>
+   {date && <p>巡检日 {displayDate(equipment[0].inspected)}</p>}</header>
+   <DataTable title="设备清单" rows={equipment} columns={columns} rowKey="id" searchable={false}/>
+ </main>
+}

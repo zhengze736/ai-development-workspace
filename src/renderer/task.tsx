@@ -1,6 +1,8 @@
+import { lazy as lazyJourney } from 'react'
+const JourneyStatus = lazyJourney(() => import('./journey').then((m) => ({ default: m.JourneyStatus })))
 import { Transcript, PrepareReview, Reply } from './conversation'
-import {lazy,Suspense} from 'react'
-const AcceptedOption=lazy(()=>import('./organize').then(m=>({default:m.AcceptedOption})))
+import { lazy, Suspense } from 'react'
+const AcceptedOption = lazy(() => import('./organize').then((m) => ({ default: m.AcceptedOption })))
 import type { Brain } from '../shared/organize'
 import { TaskHandoff } from './handoff'
 import { WritePractice } from './asset-bank'
@@ -167,7 +169,11 @@ function Review({ task, accept }: { task: Task; accept: boolean }) {
           </div>
         </>
       )}
-      {accept && <Suspense fallback={null}><AcceptedOption task={task} value={capture} change={chooseCapture} /></Suspense>}
+      {accept && (
+        <Suspense fallback={null}>
+          <AcceptedOption task={task} value={capture} change={chooseCapture} />
+        </Suspense>
+      )}
       <label>
         {accept ? '核验说明' : '需要修改的内容'}
         <textarea
@@ -208,10 +214,12 @@ function History({ task, attempt: a, logs }: { task: Task; attempt: Attempt; log
   const working = active(a.status)
   return (
     <>
-      <div className="user-bubble">{a.prompt}</div>
+      <div className="user-bubble">
+        {a.repair ? '自动修复 ' + a.repair + ' · 复测上轮未通过的检查' : a.prompt}
+      </div>
       <div className="speaker">
         <img width="26" height="26" src={appMark} alt="" />
-        {providers[a.provider || 'codex']}{' '}
+        {task.journey?.manual ? '本机检查' : providers[a.provider || 'codex']}{' '}
         <small>
           第 {a.seq} 轮 · {stamp(a.start, true)}
         </small>
@@ -666,7 +674,13 @@ export function TaskView() {
               <StatusTag value={t.status} />
             )}
             <span>{t.project.name}</span> ·{' '}
-            {plain ? '普通对话' : t.input.mode === 'develop' ? '开发任务' : '只读分析'}
+            {t.journey
+              ? '需求计划'
+              : plain
+                ? '普通对话'
+                : t.input.mode === 'develop'
+                  ? '开发任务'
+                  : '只读分析'}
           </span>
         }
       >
@@ -707,6 +721,18 @@ export function TaskView() {
           )
         )}
       </Title>
+      {t.journey && settings && (
+        <Suspense fallback={null}>
+          <JourneyStatus
+            task={t}
+            onRefresh={load}
+            onReview={() => {
+              pick(0)
+              show('验收')
+            }}
+          />
+        </Suspense>
+      )}
       {!settings && <div className="notice warn">项目已移除，重新添加原目录后可继续。</div>}
       {approval && (
         <ToolApproval
@@ -913,7 +939,12 @@ export function TaskView() {
                     <button className="btn" onClick={() => modal(<Review task={t} accept={false} />)}>
                       退回修改
                     </button>
-                    <button className="btn primary" onClick={() => modal(<Review task={t} accept />)}>
+                    <button
+                      className="btn primary"
+                      disabled={!!t.journey && !a.previewedAt}
+                      title={t.journey && !a.previewedAt ? '请先打开本轮预览' : undefined}
+                      onClick={() => modal(<Review task={t} accept />)}
+                    >
                       <ClipboardCheck size={16} />
                       逐项验收
                     </button>
@@ -927,9 +958,9 @@ export function TaskView() {
               </div>
             )}
           </div>
-          {!working && latest && settings && (
+          {!working && latest && settings && !t.journey?.manual && (
             <div className="follow">
-              {!native && (
+              {!native && !t.journey && (
                 <select
                   className="input executor-next"
                   value={provider}
@@ -1086,7 +1117,7 @@ export function TaskView() {
               {settings && <Open small target={{ kind: 'project', id: t.project.id }} />}
             </div>
             <Path path={t.project.path} />
-            {['html', 'vue', 'react'].includes(t.project.starter || '') && settings && (
+            {!t.journey && ['html', 'vue', 'react'].includes(t.project.starter || '') && settings && (
               <button className="btn" onClick={() => tryRun(() => call('previewProject', t.project.id))}>
                 预览页面
               </button>

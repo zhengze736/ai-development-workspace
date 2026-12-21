@@ -1,0 +1,30 @@
+{
+  "name": "equipment-inspections",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "echarts": "6.1.0",
+    "ajv": "8.20.0",
+    "@visual-customizer/core": "file:vendor/visual-customizer-core-0.3.0.tgz",
+    "@visual-customizer/react": "file:vendor/visual-customizer-react-0.3.0.tgz",
+    "@visual-customizer/widgets-react": "file:vendor/visual-customizer-widgets-react-0.3.0.tgz",
+    "@visual-customizer/widgets-shared": "file:vendor/visual-customizer-widgets-shared-0.3.0.tgz",
+    "@visual-customizer/client": "file:vendor/visual-customizer-client-0.3.0.tgz",
+    "@visual-customizer/presets": "file:vendor/visual-customizer-presets-0.3.0.tgz"
+  },
+  "devDependencies": {
+    "vite": "8.4.3",
+    "typescript": "5.9.3",
+    "@vitejs/plugin-react": "6.3.1",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0"
+  }
+}

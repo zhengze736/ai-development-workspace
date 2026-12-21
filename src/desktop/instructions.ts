@@ -1,3 +1,4 @@
+import { executionRules } from './journey'
 import { roleLabel } from '../shared/workspace'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
@@ -91,6 +92,7 @@ export function buildPrompt(task: Task, a: Attempt, workflow = '') {
     desktop ? '—— 工作台所选项目与执行范围 ——' : '当前工作平台任务 ' + task.id + '，第 ' + a.seq + ' 轮。',
     '目标岗位 ' + roleLabel(task.input.role || 'frontend'),
     '目标工程 ' + task.project.path,
+    task.journey ? executionRules(task.journey) : '',
     ...(task.knowledge || []).map(
       (k) =>
         '已选项目知识 ' +
@@ -306,6 +308,33 @@ export async function automatic(task: Task, a: Attempt, library: Library, node: 
     '240000',
   ])
   const check = result.evidence
+  if (
+    task.journey &&
+    check?.executionStarted &&
+    check.status === 'failed' &&
+    !check.changedDuringCheck &&
+    !check.outputLimitExceeded &&
+    !check.timedOut &&
+    Number.isInteger(check.exitCode) &&
+    check.exitCode !== 0
+  ) {
+    const logs = ['stdout', 'stderr']
+      .map((key) => {
+        const output = check.outputs?.[key]
+        if (!output?.path) return ''
+        const path = safeChild(join(a.dir, '工作流验收'), output.path)
+        const contents = readSmall(path, 1024 * 1024)
+        if (digest(contents) !== output.sha256) throw Error('脚本输出凭据不一致。')
+        return redact(contents).slice(-1800)
+      })
+      .join('\n')
+    return {
+      kind: 'script' as const,
+      name: 'npm run ' + name,
+      status: 'fail' as const,
+      detail: '退出码 ' + check.exitCode + '\n' + logs,
+    }
+  }
   if (!check || check.status !== 'passed' || !check.executionStarted)
     throw Error('实际脚本检查未通过。' + (check?.spawnError?.message || '请查看工作流验收目录。'))
   a.scriptEvidence = check.id as string

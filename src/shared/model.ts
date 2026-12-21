@@ -156,6 +156,12 @@ export type Check = {
   image?: string
 }
 export type Attempt = {
+  repair?: number
+  previewHash?: string
+  previewedAt?: number
+  stopReason?: string
+  beforeHash?: string
+  clientRunId?: string
   cliSession?: { id?: string; sent?: boolean; verified?: boolean; protocol?: 'acp' | 'stream' }
   conversation?: Conversation
   provider?: Provider
@@ -184,6 +190,7 @@ export type CodexEntry = { id: string; title: string; updated: number }
 export type CodexTurn = { id: string; prompt: string; reply: string; completed: boolean; time?: number }
 export type CodexHistory = CodexEntry & { turns: CodexTurn[]; more: boolean }
 export type Task = {
+  journey?: import('./journey').Journey
   tracking?: { threadId?: string; orcaTask?: import('./orca').OrcaTask }
   originId?: string
   id: string
@@ -253,7 +260,8 @@ export type OpenTarget = {
   id?: string
   relative?: string
 }
-export type Commands = import('./organize').OrganizeCommands &
+export type Commands = import('./journey').JourneyCommands &
+  import('./organize').OrganizeCommands &
   import('./experience').ExperienceCommands &
   import('./assets').AssetCommands &
   import('./orca').OrcaCommands &
@@ -262,6 +270,7 @@ export type Commands = import('./organize').OrganizeCommands &
   import('./client').ClientCommands &
   KnowledgeCommands &
   ExtraCommands & {
+    openFeatures: ['open' | 'locate', void]
     state: [undefined, State]
     detect: [undefined, EngineInfo]
     choose: [
@@ -323,7 +332,7 @@ export type Request = <K extends keyof Commands>(
 ) => Promise<Commands[K][1]>
 export interface Bridge {
   call: Request
-  dropMaterial:(file:File)=>Promise<import('./organize').Material>
+  dropMaterial: (file: File) => Promise<import('./organize').Material>
   listen: (on: (id: string) => void) => () => void
 }
 declare global {

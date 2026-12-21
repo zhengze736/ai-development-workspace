@@ -7,6 +7,7 @@ export type Snapshot = {
   files: Map<string, { hash: string; text?: string }>
   hash: string
   skipped: number
+  incomplete?: boolean
   limited: boolean
 }
 export async function snapshot(root: string, abort?: AbortSignal): Promise<Snapshot> {
@@ -17,7 +18,8 @@ export async function snapshot(root: string, abort?: AbortSignal): Promise<Snaps
     textSize = 0,
     skipped = 0,
     limited = false,
-    count = 0
+    count = 0,
+    incomplete = false
   async function walk(folder: string, rel: string) {
     if (limited) return
     const list = await fs.readdir(folder, { withFileTypes: true })
@@ -41,6 +43,7 @@ export async function snapshot(root: string, abort?: AbortSignal): Promise<Snaps
       )
         continue
       if (item.isSymbolicLink()) {
+        incomplete = true
         skipped++
         continue
       }
@@ -53,6 +56,7 @@ export async function snapshot(root: string, abort?: AbortSignal): Promise<Snaps
         } else if (item.isFile()) {
           const st = await fs.lstat(path)
           if (!st.isFile()) {
+            incomplete = true
             skipped++
             continue
           }
@@ -72,13 +76,14 @@ export async function snapshot(root: string, abort?: AbortSignal): Promise<Snaps
         }
       } catch {
         abort?.throwIfAborted()
+        incomplete = true
         skipped++
       }
     }
   }
   await walk(root, '')
   const hash = digest(JSON.stringify([...files].map(([name, file]) => [name, file.hash])))
-  return { files, hash, skipped, limited }
+  return { files, hash, skipped, limited, incomplete }
 }
 export function changes(before: Snapshot, after: Snapshot) {
   const result: Change[] = []

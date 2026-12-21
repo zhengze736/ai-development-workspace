@@ -6,25 +6,17 @@ import { promises as fs } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as wait } from 'node:timers/promises'
 import { pageURL, type Capture } from './checks'
-import { safeChild, sensitive, excluded } from './files'
+import { safeChild, sensitive, excluded, digest } from './files'
+import { viewTypes, viewFiles } from './journey-preview'
+import { operate } from './page-step'
+import type { BrowserStep } from '../shared/journey'
 
 function projectEntry(project: Project) {
   if (!['html', 'react', 'vue'].includes(project.starter || '')) throw Error('请使用已有项目的开发服务。')
   return safeChild(project.path, project.starter === 'html' ? 'site' : 'dist')
 }
-async function pageServer(root: string) {
-  const mime: Record<string, string> = {
-    '.html': 'text/html; charset=utf-8',
-    '.css': 'text/css; charset=utf-8',
-    '.js': 'text/javascript; charset=utf-8',
-    '.png': 'image/png',
-    '.jpg': 'image/jpeg',
-    '.svg': 'image/svg+xml',
-    '.json': 'application/json',
-    '.mjs': 'text/javascript; charset=utf-8',
-    '.woff2': 'font/woff2',
-    '.webp': 'image/webp',
-  }
+async function pageServer(root: string, allowed?: Map<string, string>) {
+  const mime = viewTypes
   const server = createServer(async (req, res) => {
     try {
       const address = server.address()
@@ -37,11 +29,13 @@ async function pageServer(root: string) {
         throw Error()
       const name =
         decodeURIComponent(new URL(req.url || '/', 'http://localhost').pathname.slice(1)) || 'index.html'
-      const type = mime[extname(name)]
+      if (allowed && !allowed.has(name)) throw Error()
+      const type = mime[extname(name).toLowerCase()]
       if (!type || name.split('/').some((x) => sensitive(x) || excluded(x))) throw Error()
       const file = safeChild(root, name)
-      if ((await fs.stat(file)).size > 3000000) throw Error()
+      if ((await fs.stat(file)).size > (allowed ? 16 * 1024 * 1024 : 3000000)) throw Error()
       const data = await fs.readFile(file)
+      if (allowed && digest(data) !== allowed.get(name)) throw Error()
       res.writeHead(200, {
         'Content-Type': type,
         'Cache-Control': 'no-store',
@@ -70,8 +64,13 @@ async function pageServer(root: string) {
   }
 }
 export const browserCheck: Capture = async (task, a, signal) => {
-  const { url, text } = task.input.page!
-  const local = url === '项目首页' ? await pageServer(projectEntry(task.project)) : undefined
+  const { url, text } = task.input.page || { url: '项目首页', text: '' }
+  const bundle = task.journey ? await viewFiles(task, signal) : undefined
+  const local = bundle
+    ? await pageServer(bundle.root, bundle.hashes)
+    : url === '项目首页'
+      ? await pageServer(projectEntry(task.project))
+      : undefined
   const entry = local?.url || pageURL(url)
   const origin = new URL(entry).origin
   const part = session.fromPartition('page-check-' + randomUUID(), { cache: false })
@@ -108,38 +107,85 @@ export const browserCheck: Capture = async (task, a, signal) => {
   const close = () => {
     if (!win.isDestroyed()) win.destroy()
   }
-  const timer = setTimeout(close, 16000)
+  let runtimeErrors = 0
+  wc.on('console-message', (event) => {
+    if (event.level === 'error') runtimeErrors++
+  })
+  const timer = setTimeout(close, task.journey ? 65000 : 16000)
   signal.addEventListener('abort', close, { once: true })
   try {
     signal.throwIfAborted()
     await wc.loadURL(entry)
     let matched = false
-    for (let i = 0; i < 20; i++) {
-      await wait(220, undefined, { signal })
-      const value = await wc.executeJavaScript('document.body?.innerText?.slice(0, 200000) ?? ""')
-      if (typeof value === 'string' && value.includes(text)) {
-        matched = true
-        break
+    const details: string[] = []
+    if (task.journey && bundle) {
+      const evaluateStep = async (step: BrowserStep | null) => {
+        let result = '未取得页面结果'
+        for (let i = 0; i < 18; i++) {
+          await wait(i ? 125 : 200, undefined, { signal })
+          const source = '(' + operate.toString() + ')(' + JSON.stringify(step) + ')'
+          const message: unknown = await wc.executeJavaScriptInIsolatedWorld(631, [{ code: source }])
+          if (typeof message !== 'string') throw Error('页面检查结果格式无效。')
+          result = message
+          if (result === 'ok') break
+        }
+        return result
       }
-    }
+      const initial = await evaluateStep(null)
+      matched = initial === 'ok'
+      details.push(matched ? '首页有可见内容' : initial)
+      for (const [index, step] of task.journey.steps.entries()) {
+        if (!matched) break
+        const result = await evaluateStep(step)
+        matched = result === 'ok'
+        details.push(
+          index +
+            1 +
+            '. ' +
+            step.action +
+            ' ' +
+            step.target +
+            (step.value === undefined ? '' : ' = ' + step.value) +
+            ' · ' +
+            (matched ? '通过' : result),
+        )
+      }
+      await wait(200, undefined, { signal })
+      if (runtimeErrors) {
+        matched = false
+        details.push('页面控制台有 ' + runtimeErrors + ' 条错误，请检查运行时与资源。')
+      }
+      const end = await viewFiles(task, signal)
+      if (end.hash !== bundle.hash) throw Error('检查期间预览文件已变化，请重新检查。')
+      a.previewHash = bundle.hash
+    } else
+      for (let i = 0; i < 20; i++) {
+        await wait(220, undefined, { signal })
+        const value = await wc.executeJavaScript('document.body?.innerText?.slice(0, 200000) ?? ""')
+        if (typeof value === 'string' && value.includes(text)) {
+          matched = true
+          break
+        }
+      }
     const screenshot = await wc.capturePage()
     if (screenshot.isEmpty()) throw Error('未获取到页面截图。')
     await fs.writeFile(safeChild(a.dir, '网页检查.png'), screenshot.toPNG())
     const passed = matched && code >= 200 && code < 300 && new URL(wc.getURL()).origin === origin
     return {
       kind: 'page',
-      name: '网页可见文字',
+      name: task.journey ? (task.journey.steps.length ? '页面交互' : '首页加载') : '网页可见文字',
       status: passed ? 'pass' : 'fail',
-      detail:
-        'HTTP ' +
-        code +
-        ' · ' +
-        url +
-        ' · ' +
-        (matched ? '找到' : '未找到') +
-        '「' +
-        text +
-        '」。仅核对本机页面文字与截图。',
+      detail: task.journey
+        ? ['HTTP ' + code, ...details].join('\n')
+        : 'HTTP ' +
+          code +
+          ' · ' +
+          url +
+          ' · ' +
+          (matched ? '找到' : '未找到') +
+          '「' +
+          text +
+          '」。仅核对本机页面文字与截图。',
       image: join(a.dir, '网页检查.png'),
     }
   } finally {
@@ -151,8 +197,13 @@ export const browserCheck: Capture = async (task, a, signal) => {
   }
 }
 
-export async function previewProject(project: Project, parent: BrowserWindow, isolated: boolean) {
-  const root = projectEntry(project)
+export async function previewProject(
+  project: Project,
+  parent: BrowserWindow,
+  isolated: boolean,
+  bundle?: Awaited<ReturnType<typeof viewFiles>>,
+) {
+  const root = bundle?.root || projectEntry(project)
   const path = safeChild(root, 'index.html')
   if (
     !(await fs
@@ -161,7 +212,7 @@ export async function previewProject(project: Project, parent: BrowserWindow, is
       .catch(() => false))
   )
     throw Error('未找到首页。React、Vue 工程请先运行 build 检查生成 dist。')
-  const source = await pageServer(root)
+  const source = await pageServer(root, bundle?.hashes)
   const part = session.fromPartition('preview-' + randomUUID(), { cache: false })
   part.setPermissionRequestHandler((_wc, _perm, cb) => cb(false))
   part.setPermissionCheckHandler(() => false)

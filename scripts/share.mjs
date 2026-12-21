@@ -38,6 +38,7 @@ function tree(folder) {
     .filter((f) => f.isFile())
     .map((f) => relative('.', join(f.parentPath, f.name)).replaceAll('\\', '/'))
 }
+if(!readFileSync(join(target,'win-unpacked','工作台功能清单.xlsx')).equals(readFileSync('docs/工作台功能清单.xlsx')))throw Error('安装目录中的功能清单需要更新。')
 await checksum(setup)
 const guide = '00 先看这里.md'
 writeFileSync(
@@ -53,6 +54,8 @@ writeFileSync(
   ].join('\n\n'),
 )
 const userDocs = [
+  'docs/工作台功能清单.xlsx',
+  'docs/P2.1-从需求到验收.md',
   'docs/操作手册.html',
   'docs/使用手册.md',
   'docs/AI 收录与团队使用.md',

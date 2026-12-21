@@ -1,3 +1,5 @@
+import { lazy as lazyJourney, Suspense as JourneyBoundary } from 'react'
+const JourneyButton = lazyJourney(() => import('./journey').then((m) => ({ default: m.JourneyButton })))
 import { MatchPanel } from './matching'
 import { uniqueChoices } from '../shared/catalog'
 import { ClientButton } from './client-access'
@@ -354,6 +356,13 @@ function Composer() {
   const agent = providers[provider]
   const native = draft.destination === 'desktop' && supportsDesktop(provider)
   const plain = isMessage(draft)
+  const guided =
+    !!project &&
+    dev &&
+    !plain &&
+    !draft.ticketId &&
+    provider === 'codex' &&
+    (draft.role || 'frontend') === 'frontend'
   const agyDraft = provider === 'antigravity' && draft.destination === 'desktop'
   const [extension, setExtension] = useState('')
   const requiresExtension = native && provider === 'deepseek'
@@ -837,8 +846,12 @@ function Composer() {
           </>
         )}
         <div className="spacer" />
-        <small className="hotkey">Ctrl + Enter</small>
-        <button className="btn primary execute" onClick={submit}>
+        {!guided && <small className="hotkey">Ctrl + Enter</small>}
+        <button
+          className={guided ? 'btn execute' : 'btn primary execute'}
+          onClick={submit}
+          title="直接执行 · Ctrl + Enter"
+        >
           {!project
             ? '添加项目'
             : agyDraft
@@ -858,6 +871,11 @@ function Composer() {
                           : '开始分析'}
           {!project ? <Plus size={16} /> : <ArrowUp size={16} />}
         </button>
+        {guided && project && (
+          <JourneyBoundary fallback={null}>
+            <JourneyButton project={project} input={draft} />
+          </JourneyBoundary>
+        )}
       </div>
     </div>
   )

@@ -340,6 +340,7 @@ export class Providers {
     signal: AbortSignal,
     timeout = o.minutes * 60000,
     tracking?: AgyTracking,
+    onCodexRun?: (id: string) => void,
   ) {
     const engine = this.getEngine()
     if (p === 'local') {
@@ -396,7 +397,7 @@ export class Providers {
         tracking,
       })
     }
-    const stream = p === 'codex' ? new Events(log) : new OtherEvents(p, log)
+    const stream = p === 'codex' ? new Events(log, onCodexRun) : new OtherEvents(p, log)
     let spec: ProcessSpec
     let tempPatch = ''
     if (p === 'codex') {

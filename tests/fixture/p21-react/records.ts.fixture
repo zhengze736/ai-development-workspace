@@ -1,0 +1,12 @@
+export const equipment = [
+  { id: 'QC01', name:'岸桥一号', area:'东区',state:'正常',inspected:'2026-10-19' },
+  { id: 'QC02', name:'岸桥二号', area:'东区',state:'待检',inspected:'2026-10-19' },
+  { id: 'RT03', name:'轮胎吊三号', area:'东区',state:'正常',inspected:'2026-10-19' },
+  { id: 'RT04', name:'轮胎吊四号', area:'西区',state:'待检',inspected:'2026-10-19' },
+  { id: 'AG05', name:'集卡五号', area:'西区',state:'正常',inspected:'2026-10-19' },
+  { id: 'AG06', name:'集卡六号', area:'西区',state:'待检',inspected:'2026-10-19' },
+]
+export function displayDate(day:string){
+ const date=new Date(day+'T12:00:00')
+ return date.getFullYear()+'年'+date.getMonth()+'月'+date.getDate()+'日'
+}

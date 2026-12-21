@@ -695,8 +695,8 @@ export function Help() {
     ],
     [
       ScrollText,
-      '描述任务',
-      '选择开发或只读分析。写明目标，在验收设置里添加可检查的条件。可用 Ctrl + Enter 提交。',
+      '从需求开始',
+      '选择前端工程和 Codex。核对计划后执行开发、网页检查和修复，打开预览逐项验收。也可只检查当前工程。',
       () => go({ screen: 'home', focus: true }),
     ],
     [
@@ -715,6 +715,7 @@ export function Help() {
   return (
     <>
       <Title text="使用指南" description="从项目创建到本地交付">
+        <button className="btn primary" onClick={()=>tryRun(()=>call('openFeatures','open'))}>功能清单 Excel</button>
         <button className="btn" onClick={() => tryRun(() => call('openMore', { kind: 'manual' }))}>
           图文操作手册
         </button>
@@ -738,7 +739,10 @@ export function Help() {
           </button>
         ))}
       </div>
-      <Section title="文件在哪里" action={<Open target={{ kind: 'home' }} />}>
+      <Section title="文件在哪里" action={<div className="flex">
+        <button className="btn" onClick={()=>tryRun(()=>call('openFeatures','locate'))}>定位功能清单</button>
+        <Open target={{ kind: 'home' }} />
+      </div>}>
         <div className="settings">
           <p>
             在「资料目录」按分类、名称和版本查找。点击左栏分类可查看说明、文件列表和路径。自定义资料通过界面导入，源文件保持不变。导入新版本后，旧版本可随时重新启用。

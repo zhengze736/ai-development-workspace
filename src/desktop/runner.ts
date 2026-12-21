@@ -1,3 +1,7 @@
+import { JourneyBook } from './journey-book'
+import { assertBase, protectChanges, repairDecision } from './journey'
+import { buildStamp, viewFiles } from './journey-preview'
+import type { Journey } from '../shared/journey'
 import { TaskCenter } from './task-center'
 import { ApprovalInbox, PermissionBlocked } from './antigravity-permissions'
 import { Intelligence, renderReferences } from './intelligence'
@@ -57,6 +61,10 @@ export class Runner {
   factory: ProjectFactory
   other = new Set<Project>()
   private readonly permissionHome?: string
+  readonly journeys = new JourneyBook(this)
+  executePlanning(spec: Parameters<RunTool>[0], signal: AbortSignal) {
+    return this.run({ ...spec, signal })
+  }
   readonly center = new TaskCenter(this, (id) => this.notify(id))
   readonly approvals = new ApprovalInbox((id) => this.notify(id))
   clientTools?: (
@@ -195,7 +203,7 @@ export class Runner {
     if (t.input.destination === 'desktop' && !supportsDesktop(provider))
       throw Error('该 AI 仅支持工作台执行。')
     const adapter = this.providers.state[provider]
-    if (!adapter?.ready) throw Error(adapter?.info || '请先检查所选 AI。')
+    if (!t.journey?.manual && !adapter?.ready) throw Error(adapter?.info || '请先检查所选 AI。')
     if (provider === 'local' && t.input.mode !== 'analyze') throw Error('本地模型仅支持文字分析。')
     checkScript(t.project, t.input.script, t.input.approval)
   }
@@ -208,7 +216,7 @@ export class Runner {
       ),
     )
   }
-  start(data: Input, originId?: string) {
+  start(data: Input, originId?: string, journey?: Journey) {
     const p = this.db.project(data.projectId)
     const input = validateInput(p, data)
     const id = randomUUID(),
@@ -216,6 +224,7 @@ export class Runner {
     const t: Task = {
       id,
       ...(originId ? { originId } : {}),
+      ...(journey ? { journey } : {}),
       title: input.request.split('\n')[0].slice(0, 72),
       project: p,
       input,
@@ -233,6 +242,22 @@ export class Runner {
     this.preflight(t)
     const memory = input.plain ? [] : this.knowledge.memory.take(input, data.recall)
     t.dir = this.taskFolder(p, id, t.title)
+    if (journey)
+      save(
+        join(t.dir, '执行计划.json'),
+        JSON.stringify(
+          {
+            task: id,
+            request: input.request,
+            acceptance: input.acceptance,
+            project: p.id,
+            resources: t.resources.map(({ id, version, digest }) => ({ id, version, digest })),
+            ...journey,
+          },
+          null,
+          2,
+        ),
+      )
     save(
       join(t.dir, '需求与资料.md'),
       '# 需求\n\n' +
@@ -272,6 +297,16 @@ export class Runner {
   ) {
     const t = this.db.task(id)
     if (t.tracking) throw Error('关联的对话请直接在 Codex 继续，工作台不会重复发送。')
+    if (t.journey) {
+      if (t.journey.manual && !recheck) throw Error('手动检查不会调用模型，请从需求重新生成计划。')
+      if (provider && provider !== 'codex') throw Error('本次计划绑定了 Codex。更换执行端请新建任务。')
+      if (t.status === 'interrupted' || !t.attempts.at(-1)?.fingerprint)
+        throw Error('上轮未确认结束，请核对本地改动后重新生成计划。')
+      if (t.journey.build && approval && approval !== t.journey.build.fingerprint)
+        throw Error('项目脚本已变化，请重新生成计划。')
+      if (t.attempts.at(-1)?.checks.some((c) => c.kind === 'snapshot' && c.status === 'fail'))
+        throw Error('存在范围或版本变化，请重新生成计划。')
+    }
     if (active(t.status)) throw Error('当前任务尚未结束。')
     if (t.input.destination === 'desktop' && !recheck && !message.trim())
       throw Error('请填写要发送到原对话的内容。')
@@ -314,17 +349,18 @@ export class Runner {
     this.commit(job.task)
   }
   async shutdown() {
+    this.journeys.close()
     const jobs = [...this.live.values()]
     jobs.forEach((job) => job.controller.abort())
     await Promise.allSettled(jobs.map((job) => job.promise))
   }
-  private launch(t: Task, prompt: string, recheck: boolean, memory: MemoryHit[]) {
-    const controller = new AbortController()
+  private newRound(t: Task, prompt: string, recheck: boolean, repair?: number) {
     const seq = t.attempts.length + 1
     const dir = ensure(safeChild(t.dir, '第' + String(seq).padStart(2, '0') + '轮'))
     const previous = t.attempts.at(-1)
     const current: Attempt = {
       dir,
+      ...(repair ? { repair } : {}),
       provider: t.input.provider || 'codex',
       model: modelName(this.providers.options, t.input.provider || 'codex'),
       seq,
@@ -348,9 +384,33 @@ export class Runner {
     t.attempts.push(current)
     t.status = 'preparing'
     this.commit(t)
+    return current
+  }
+  private launch(t: Task, prompt: string, recheck: boolean, memory: MemoryHit[]) {
+    const controller = new AbortController()
+    let current = this.newRound(t, prompt, recheck)
+    const series: { first?: Snapshot } = {}
+    const perform = async () => {
+      for (;;) {
+        await this.work(t, current, controller.signal, recheck, memory, series)
+        if (recheck || controller.signal.aborted || !t.journey) return
+        const decision = repairDecision(t, current)
+        if (!decision) return
+        if (decision.stop) {
+          current.stopReason = decision.stop
+          this.db.log(t.id, current.seq, decision.stop)
+          this.commit(t)
+          return
+        }
+        if (!decision.prompt) return
+        const number = t.attempts.filter((previous) => !!previous.repair).length + 1
+        this.db.log(t.id, current.seq, '独立检查未通过，带入失败证据进行第 ' + number + ' 次修复。')
+        current = this.newRound(t, decision.prompt, false, number)
+      }
+    }
     const job: Activity = { controller, project: t.project, task: t, promise: Promise.resolve() }
     this.live.set(t.id, job)
-    job.promise = this.work(t, current, controller.signal, recheck, memory)
+    job.promise = perform()
       .catch((error) => {
         t.status = current.status = 'failed'
         current.end = Date.now()
@@ -370,7 +430,14 @@ export class Runner {
         .find((x) => x.contractHash && existsSync(join(x.dir, '工作流验收', 'task.json'))) || a
     )
   }
-  private async work(t: Task, a: Attempt, signal: AbortSignal, recheck: boolean, memory: MemoryHit[]) {
+  private async work(
+    t: Task,
+    a: Attempt,
+    signal: AbortSignal,
+    recheck: boolean,
+    memory: MemoryHit[],
+    series: { first?: Snapshot },
+  ) {
     const engine = { ...this.engine }
     const options = this.providers.options
     const ai = t.input.provider || 'codex'
@@ -429,7 +496,24 @@ export class Runner {
         return answer
       }
       if (t.input.destination !== 'desktop')
-        return this.providers.perform(ai, t.input.mode, message, t.project.path, options, log, tool, signal)
+        return this.providers.perform(
+          ai,
+          t.input.mode,
+          message,
+          t.project.path,
+          options,
+          log,
+          tool,
+          signal,
+          undefined,
+          undefined,
+          t.journey
+            ? (runId) => {
+                a.clientRunId = runId
+                this.commit(t)
+              }
+            : undefined,
+        )
       if (!supportsDesktop(ai)) throw Error('当前 AI 未提供桌面会话入口。')
       const previous = t.attempts.slice(0, -1).findLast((x) => x.conversation?.id)?.conversation
       if (previous && previous.provider !== ai) throw Error('原对话不属于当前应用。')
@@ -467,7 +551,7 @@ export class Runner {
     let compared = false
     const compare = async () => {
       const after = await snapshot(t.project.path)
-      if (before && !recheck) a.changes = changes(before, after)
+      if (before && !recheck) a.changes = changes(series.first || before, after)
       if (after.limited || before?.limited || after.skipped || before?.skipped) {
         a.checks.push({
           kind: 'snapshot',
@@ -534,13 +618,38 @@ export class Runner {
       }
       before = await snapshot(t.project.path, signal)
       signal.throwIfAborted()
+      if (t.journey) {
+        a.beforeHash = before.hash
+        const prior = t.attempts.at(-2)
+        const expected = prior ? prior.fingerprint : t.journey.baseline
+        if (!expected) throw Error('上轮项目状态不明，请重新生成计划。')
+        await assertBase(t.project, t.journey, before, expected)
+        if (!series.first) series.first = before
+        if (a.repair) log('自动修复 ' + a.repair + ' / ' + t.journey.limit + ' · 已核对输入版本和原检查条件')
+      }
       const plan = await prepare(t, a, this.lib, engine.node, tool)
       const workflow =
         ai === 'antigravity' && t.input.mode === 'develop'
           ? [plan, projectHint(before)].filter(Boolean).join('\n\n')
           : plan
-      if (!recheck) {
+      if (t.journey?.manual && !recheck) {
+        a.reply = '已选择仅检查本机工程，本轮没有调用 AI。'
+        a.checks.push({
+          kind: 'agent',
+          name: '手动提交检查',
+          status: 'pass',
+          detail: '仅核对当前工程，未调用模型。',
+        })
+      } else if (!recheck) {
         signal.throwIfAborted()
+        if (t.journey) {
+          if (!this.providers.state.codex.ready) throw Error('Codex 未就绪，请检查登录状态。')
+          for (const r of t.resources) {
+            const now = this.db.resource(r.id)
+            if (!now.enabled || now.digest !== r.digest) throw Error('所选资料发生变化，请重新生成计划。')
+          }
+          signal.throwIfAborted()
+        }
         const instructions = buildPrompt(
           t,
           a,
@@ -608,6 +717,25 @@ export class Runner {
       signal.throwIfAborted()
       status('checking')
       const after = await compare()
+      if (t.journey) {
+        a.fingerprint = after.hash
+        try {
+          protectChanges(
+            t.journey,
+            a.changes.map((c) => c.path),
+            after,
+          )
+          for (const s of [t.journey.build, t.journey.test])
+            if (s) checkScript(t.project, s.name, s.fingerprint)
+        } catch (error) {
+          a.checks.push({ kind: 'snapshot', name: '执行范围', status: 'fail', detail: errorText(error) })
+        }
+        if (missing(a.checks).length) {
+          a.status = t.status = 'blocked'
+          a.reason = a.checks.find((c) => c.status === 'fail' || c.status === 'missing')?.detail
+          return
+        }
+      }
       if (
         t.input.mode === 'develop' &&
         a.changes.length &&
@@ -641,6 +769,7 @@ export class Runner {
           detail: '本轮期间检测到文件变化，需要核对。',
         })
       if (formal(t)) await attachPlan(t, a, this.lib, engine.node, tool)
+      const oldBuild = t.journey?.build ? await buildStamp(t) : undefined
       if (t.input.script)
         await check('script', '项目脚本', () => {
           checkScript(t.project, t.input.script, t.input.approval)
@@ -655,8 +784,20 @@ export class Runner {
             throw Error('本轮修改了测试或脚本文件。请先查看差异，确认可信后点“重新检查”。')
           return formal(t) ? automatic(t, a, this.lib, engine.node, tool) : runScript(t, a, engine.node, tool)
         })
-      if (t.input.page)
+      if (t.journey?.test && !missing(a.checks).length) {
+        const test = t.journey.test
+        await check('script', '项目测试', async () => {
+          if ((await snapshot(t.project.path, signal)).hash !== after.hash)
+            throw Error('构建期间的工程变化需复核。')
+          return runScript(t, a, engine.node, tool, test)
+        })
+      }
+      if (t.input.page || (t.journey && !missing(a.checks).length))
         await check('page', '网页检查', async () => {
+          if (t.journey?.build) {
+            const fresh = await buildStamp(t)
+            if (!fresh || fresh === oldBuild) throw Error('本轮未生成新的 dist/index.html，不能使用旧预览。')
+          }
           const c = await this.capture(t, a, signal)
           if (c.image) a.imageHash = imageDigest(a)
           return c
@@ -695,6 +836,20 @@ export class Runner {
           t.attempts.flatMap((v) => v.changes.map((c) => c.path)),
         ),
       )
+      if (t.journey && !a.previewHash && !missing(a.checks).length)
+        a.checks.push({
+          kind: 'page',
+          name: '预览版本',
+          status: 'missing',
+          detail: '没有获得本轮预览，请检查页面。',
+        })
+      if (t.journey && !t.journey.manual && !recheck && !a.changes.length && !t.journey.steps.length)
+        a.checks.push({
+          kind: 'snapshot',
+          name: '开发结果待确认',
+          status: 'missing',
+          detail: '没有检测到源码变更或业务交互证据，请补充需求或改用仅检查现有工程。',
+        })
       const problems = missing(a.checks)
       a.status = t.status = problems.length ? 'blocked' : 'review'
       if (problems.includes('工具授权')) a.reason = a.conversation?.warning
@@ -705,7 +860,16 @@ export class Runner {
     } catch (error) {
       if (before && !compared)
         try {
-          await compare()
+          const stopped = await compare()
+          if (t.journey && before?.hash === a.beforeHash) {
+            protectChanges(
+              t.journey,
+              a.changes.map((c) => c.path),
+              stopped,
+            )
+            if (a.beforeHash === (t.attempts.at(-2)?.fingerprint || t.journey.baseline))
+              a.fingerprint = stopped.hash
+          }
         } catch {
           log('无法完成文件比对，请手动核实项目。')
         }
@@ -748,6 +912,9 @@ export class Runner {
                 reason: a.reason,
                 checks: a.checks,
                 projectHash: a.fingerprint,
+                ...(t.journey
+                  ? { repair: a.repair || 0, previewHash: a.previewHash, clientRunId: a.clientRunId }
+                  : {}),
                 deployment: false,
               },
               null,
@@ -791,6 +958,12 @@ export class Runner {
           if (missing(evidence).length) issue = '未能复核指定组件的代码引用。'
         }
         if (a.imageHash && a.imageHash !== imageDigest(a)) issue = '截图与上次检查不一致。'
+        if (t.journey) {
+          if (!a.previewHash || a.previewHash !== (await viewFiles(t)).hash)
+            issue = '预览文件已变化，请重新检查。'
+          for (const s of [t.journey.build, t.journey.test])
+            if (s) checkScript(t.project, s.name, s.fingerprint)
+        }
         if (formal(t)) assertReceipt(a)
         if (formal(t) && a.reviewed) {
           const check = await verifyWorkflow(
@@ -814,6 +987,7 @@ export class Runner {
       }
       if (decision) {
         if (issue || missing(a.checks).length) throw Error(issue || '仍有检查未通过。')
+        if (decision.accept && t.journey && !a.previewedAt) throw Error('请先打开本轮预览，确认实际效果。')
         const note = field(decision.note, 1400, '人工复核说明')
         if (redact(note) !== note) throw Error('请勿在备注中输入凭据。')
         if (decision.accept && formal(t)) {

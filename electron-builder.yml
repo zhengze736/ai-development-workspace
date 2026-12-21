@@ -3,10 +3,13 @@ productName: AI Development Workspace Open
 asar: true
 electronDist: node_modules/electron/dist
 directories:
-  output: delivery/0.8.0
+  output: delivery/0.9.0
 files:
   - out/**
   - package.json
+extraFiles:
+  - from: docs/工作台功能清单.xlsx
+    to: 工作台功能清单.xlsx
 extraResources:
   - from: LICENSE
     to: LICENSE.txt
@@ -31,6 +34,9 @@ extraResources:
     to: docs
     filter:
       - "**/*"
+      - "!工作台功能清单.xlsx"
+      - "!功能清单.json"
+      - "!功能清单维护.md"
       - "!第一阶段目标与执行提示词.md"
       - "!Dot-图标设计提示词.md"
   - from: out/THIRD-PARTY-NOTICES.txt

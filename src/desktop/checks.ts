@@ -97,10 +97,16 @@ export function validateInput(p: Project, data: Input): Input {
     page,
   }
 }
-export async function runScript(task: Task, a: Attempt, node: string, run: RunTool): Promise<Check> {
+export async function runScript(
+  task: Task,
+  a: Attempt,
+  node: string,
+  run: RunTool,
+  other?: import('../shared/model').Script,
+): Promise<Check> {
   if (!node) throw Error('找不到 Node.js。')
-  const name = task.input.script!
-  checkScript(task.project, name, task.input.approval)
+  const name = other?.name || task.input.script!
+  checkScript(task.project, name, other?.fingerprint || task.input.approval)
   const cli = findNpm(node)
   const result = await run({
     file: node,
@@ -114,7 +120,7 @@ export async function runScript(task: Task, a: Attempt, node: string, run: RunTo
     (result.timeout ? '，执行超时' : '') +
     '\n' +
     redact(result.out + '\n' + result.err).slice(-5000)
-  save(join(a.dir, '自动检查.txt'), detail)
+  save(join(a.dir, other ? '额外测试.txt' : '自动检查.txt'), detail)
   return {
     kind: 'script',
     name: 'npm run ' + name,

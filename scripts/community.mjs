@@ -109,6 +109,7 @@ for (const name of [
 ])
   transfer(name)
 transfer('docs/社区版上手.md', 'docs/使用手册.md')
+transfer('docs/工作台功能清单.xlsx')
 put(
   join(work, 'package.json'),
   JSON.stringify(
@@ -167,6 +168,7 @@ for (const name of ['build', 'manual'])
 run('node_modules/vite/bin/vite.js', 'build')
 run('node_modules/electron-builder/cli.js', '--win', 'nsis', '--x64', '--publish', 'never')
 const packaged = join(out, 'win-unpacked', 'resources')
+if(!readFileSync(join(out,'win-unpacked','工作台功能清单.xlsx')).equals(readFileSync('docs/工作台功能清单.xlsx')))throw Error('社区版功能清单不一致')
 if (!existsSync(join(packaged, 'public-library')) || existsSync(join(packaged, 'library')))
   throw Error('Unexpected internal library')
 const selected = readdirSync(join(packaged, 'docs'))
