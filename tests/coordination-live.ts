@@ -1,6 +1,6 @@
 import { openApp, profile, noOverflow } from './app'
 import { join, resolve, basename } from 'node:path'
-import { copyFileSync, existsSync, writeFileSync, readdirSync, mkdirSync } from 'node:fs'
+import { copyFileSync, existsSync, readFileSync, writeFileSync, readdirSync, mkdirSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import { active, primaryId, widgetId } from '../src/shared/model'
@@ -215,6 +215,32 @@ try {
     button('打开联调预览').click(),
   ])
   page.setDefaultTimeout(12500)
+  const hiddenPreview = await app.browserWindow(page)
+  await hiddenPreview.evaluate((window) => window.webContents.setBackgroundThrottling(false))
+  await hiddenPreview.dispose()
+  // The isolated preview can be off screen. Capture that window's native surface, not the desktop.
+  const proof = async (file: string) => {
+    await page.evaluate(() => document.fonts.ready)
+    const preview = await app.browserWindow(page)
+    try {
+      const png = await preview.evaluate(async (window) => {
+        const contents = window.webContents
+        await contents.capturePage()
+        await contents.executeJavaScriptInIsolatedWorld(631, [
+          {
+            code: 'new Promise(done => {requestAnimationFrame(() => requestAnimationFrame(() => done(true))); setTimeout(() => done(false), 1500)})',
+          },
+        ])
+        await new Promise((done) => setTimeout(done, 450))
+        return (await contents.capturePage()).toPNG().toString('base64')
+      })
+      const bytes = Buffer.from(png, 'base64')
+      assert.ok(bytes.length > 2500 && bytes.readUInt32BE(16) > 400 && bytes.readUInt32BE(20) > 200)
+      writeFileSync(join(dir, file), bytes)
+    } finally {
+      await preview.dispose()
+    }
+  }
   const find = (text: string) => page.getByText(text, { exact: false }).first().waitFor()
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
   await find('共 13 台')
@@ -228,13 +254,14 @@ try {
   await find('共 10 台')
   await find('第 1 页')
   assert.equal(await page.getByRole('checkbox', { name: '选择记录 D01', exact: true }).isChecked(), true)
-  await page.screenshot({ path: join(dir, 'east-success.png') })
+  await proof('east-success.png')
   await area.selectOption({ label: '西区' })
   await click('删除 D12')
   await click('确认删除')
   await find('删除失败')
   await find('D12')
-  await page.screenshot({ path: join(dir, 'west-error.png') })
+  await proof('west-error.png')
+  assert.notDeepEqual(readFileSync(join(dir, 'east-success.png')), readFileSync(join(dir, 'west-error.png')))
   await page.close()
   await noOverflow(win)
   if (t.status === 'review') {

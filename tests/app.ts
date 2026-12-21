@@ -34,6 +34,14 @@ export async function openApp(dir: string, axe = false) {
     const png = await app.evaluate(async ({ BrowserWindow }) => {
       const host = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().startsWith('file:'))
       if (!host) throw Error('主窗口不存在')
+      // A hidden test window may still have the frame from before a state change.
+      await host.webContents.capturePage()
+      await host.webContents.executeJavaScriptInIsolatedWorld(631, [
+        {
+          code: 'new Promise(done => {requestAnimationFrame(() => requestAnimationFrame(() => done(true))); setTimeout(() => done(false), 1500)})',
+        },
+      ])
+      await new Promise((done) => setTimeout(done, 220))
       const frame = await host.webContents.capturePage()
       return frame.toPNG().toString('base64')
     })
