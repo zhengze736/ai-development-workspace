@@ -166,12 +166,13 @@ export const execute: Execute = async (spec) => {
     })
   })
 }
+export function codexPath(explicit=''){
+ return validateCodex(explicit)||search(['node_modules/@openai/codex/bin/codex.js',win?'codex.exe':'codex'])
+}
 export async function detectEngine(explicit = '', run = execute): Promise<EngineInfo> {
   const engine: EngineInfo = { codex: '', node: findNode(), version: '', login: 'unknown', issue: '' }
   try {
-    engine.codex =
-      validateCodex(explicit) ||
-      search(['node_modules/@openai/codex/bin/codex.js', win ? 'codex.exe' : 'codex'])
+    engine.codex=codexPath(explicit)
     if (!engine.codex) throw Error('未检测到 Codex CLI，请安装后重新检测或手动选择。')
     const call = (args: string[]) => run({ ...command(engine, args), cwd: homedir(), timeout: 15000 })
     const [version, auth] = await Promise.all([call(['--version']), call(['login', 'status'])])

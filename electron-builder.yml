@@ -3,7 +3,7 @@ productName: AI Development Workspace Open
 asar: true
 electronDist: node_modules/electron/dist
 directories:
-  output: delivery/0.11.1
+  output: delivery/0.12.0
 files:
   - out/**
   - package.json

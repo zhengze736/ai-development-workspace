@@ -18,6 +18,13 @@ import { existsSync, readFileSync } from 'node:fs'
 import { Organizer } from './organizer'
 import { Installer } from './installer'
 import { Store } from './store'
+import { monitorClients, checkKeys } from './compatibility'
+import { noteLaunch, installRecord } from './upgrade'
+import { projectEvidence } from './project-evidence'
+import { FileWatch } from './follow'
+import { liveHealth } from './health'
+import { profileRoot } from './profile-location'
+import { openProfile, Profiles } from './profiles'
 import { LocalCatalog } from './catalog'
 import { exportPreset, matchPreset } from './presets'
 import { inspectProject } from './project-inspector'
@@ -53,7 +60,26 @@ const isolated =
 if (isolated) app.setPath('userData', ensure(join(isolated, 'state')))
 else app.setPath('userData', ensure(join(app.getPath('appData'), product)))
 const documents = join(isolated || app.getPath('documents'), product)
-const stateDir = app.getPath('userData')
+const legacyDir = app.getPath('userData')
+const stable = !isolated && process.platform === 'win32'
+const stateDir = stable ? profileRoot() : legacyDir
+// Lock on the same profile regardless of which Windows process launched the application.
+if (stable) app.setPath('userData', ensure(safeChild(stateDir, 'window')))
+const previousData = {
+  desktop: stable ? legacyDir : join(stateDir, 'old-desktop'),
+  codex:
+    stable && process.env.LOCALAPPDATA
+      ? join(
+          process.env.LOCALAPPDATA,
+          'Packages',
+          'OpenAI.Codex_2p2nqsd0c76g0',
+          'LocalCache',
+          'Roaming',
+          product,
+        )
+      : join(stateDir, 'old-codex'),
+}
+let profiles: Profiles
 app.setAppUserModelId(
   community ? 'com.localdev.aidevelopmentworkspace.community' : 'com.localdev.aidevelopmentworkspace.open',
 )
@@ -130,7 +156,7 @@ function register() {
   })
   const clients = new ClientAccess(
     runner,
-    stateDir,
+    legacyDir,
     join(__dirname, 'client-tools.cjs'),
     isolated || homedir(),
     isolated || app.getPath('appData'),
@@ -172,7 +198,20 @@ function register() {
       )
     },
   )
-  const idle = () =>
+  const orca = new OrcaBridge(isolated && process.env.ADW_ORCA_READ !== '1' ? '' : undefined)
+  const health = liveHealth(
+    runner,
+    station,
+    orca,
+    async () => {
+      runner.engine = await detectEngine(store.get<string>('setting', 'codex'))
+    },
+    !!isolated,
+  )
+  const fileWatch = new FileWatch(runner, notify)
+  const canMoveData = () =>
+    !fileWatch.busy &&
+    !health.busy &&
     !station.busy &&
     !runner.knowledge.memory.busy &&
     !organizer.busy &&
@@ -183,18 +222,63 @@ function register() {
     !installingExtension &&
     !runner.knowledge.tools.busy &&
     !runner.delivery.previews().length
+  profiles = new Profiles(
+    store,
+    stateDir,
+    previousData,
+    runner.lib.folder('tasks'),
+    runner.projects,
+    canMoveData,
+  )
+  const idle = () => canMoveData() && !profiles.busy
+  const watch = !isolated || process.env.ADW_TEST_CLIENT_MONITOR === '1'
+  const clientWatch = monitorClients(
+    runner,
+    health,
+    () => !exiting && !changingVersion && idle(),
+    () => {
+      notify('compatibility')
+    },
+  )
+  let monitoring = false
+  const inspectChange = () => {
+    if (monitoring && watch && !exiting && idle())
+      void clientWatch.refresh().catch(() => notify('compatibility'))
+  }
   if (updates.checkAtLaunch && !isolated) {
     void updates
       .check()
       .then(() => notify('updates'))
       .catch(() => notify('updates'))
   }
-  const orca = new OrcaBridge(isolated && process.env.ADW_ORCA_READ !== '1' ? '' : undefined)
   const portfolio = new Portfolio(runner, notify, inspectPage)
   const assetBank = new Assets(runner.lib, store)
   const experience = new Experience(runner, assetBank)
   let selectedPreset: { path: string; hash: string } | undefined
   const api: { [K in keyof Commands]: (data: Commands[K][0]) => Commands[K][1] | Promise<Commands[K][1]> } = {
+    healthList: () => health.list(),
+    async healthCheck(data) {
+      if (installingExtension || runner.live.size || runner.other.size || changingVersion || installer.busy)
+        throw Error('请等待当前执行或安装结束后再检查。')
+      try {
+        return await health.scan(data)
+      } finally {
+        notify('')
+      }
+    },
+    profileOverview: () => profiles.overview(),
+    profilePreview: (source) => profiles.preview(source),
+    profileBackup: () => profiles.backup(),
+    async profileMerge({ source, token }) {
+      const merged = await profiles.apply(source, token)
+      notify('')
+      return merged
+    },
+    async openProfile(key) {
+      if (key !== 'data' && key !== 'backups') throw Error('位置不正确。')
+      const error = await shell.openPath(key === 'data' ? profiles.root : ensure(profiles.backups))
+      if (error) throw Error('未能打开数据目录。')
+    },
     selectedMaterial(path) {
       checkChoice(path)
       return organizer.material(path)
@@ -240,7 +324,8 @@ function register() {
     readPractice: (id) => assetBank.read(id),
     roleKit: (data) => assetBank.kit(data),
     assetUse: (id) => assetBank.usage(id),
-    assetReceipts: (id) => assetReceipts(stateDir, store, id),
+    projectEvidence: (id) => projectEvidence(store, id),
+    assetReceipts: (id) => assetReceipts(legacyDir, store, id),
     grantOverview: () => clients.overview(),
     findPractice: (query) => assetBank.find(query),
     capabilities: ({ force }) => catalog.read(force === true),
@@ -314,6 +399,21 @@ function register() {
       return value
     },
     releaseState: () => ({ ...updates.status(), pending: installer.pending }),
+    async installRecord() {
+      return {
+        registration: await installRecord(packaged && !isolated),
+        history: store.get('setting', 'launchRecord'),
+      }
+    },
+    async repairRegistration(data) {
+      if (!data || !idle() || changingVersion || installer.busy) throw Error('请等当前任务结束后再校准。')
+      changingVersion = true
+      try {
+        return await installRecord(packaged && !isolated, data)
+      } finally {
+        changingVersion = false
+      }
+    },
     checkAtLaunch: (on) => updates.setCheckAtLaunch(on),
     async localUpdate() {
       if (installer.busy) throw Error('正在核对安装包。')
@@ -338,6 +438,7 @@ function register() {
           token,
           store,
           async (path) => {
+            if (installer.pending) store.set('setting', 'expectedVersion', installer.pending.version)
             const err = await shell.openPath(path)
             if (err) throw Error('安装程序未启动，请检查 Windows 提示。')
           },
@@ -394,7 +495,7 @@ function register() {
       throw Error('请选择支持的桌面客户端。')
     },
     async options(value) {
-      if (runner.live.size) throw Error('请等待运行中的任务结束后再调整 AI。')
+      if (runner.live.size || health.busy) throw Error('请等待检测或运行中的任务结束后再调整 AI。')
       const next = validateSettings(value),
         old = runner.providers.options
       for (const p of ['deepseek', 'antigravity'] as const)
@@ -406,11 +507,11 @@ function register() {
         next.deepseekAuth !== old.deepseekAuth ||
         next.deepseekModel !== old.deepseekModel
       )
-        check.push(runner.providers.detect('deepseek'))
+        check.push(runner.providers.detect('deepseek', true))
       if (next.antigravity !== old.antigravity || next.antigravityModel !== old.antigravityModel)
-        check.push(runner.providers.detect('antigravity'))
+        check.push(runner.providers.detect('antigravity', true))
       if (next.local !== old.local || next.localModel !== old.localModel)
-        check.push(runner.providers.detect('local'))
+        check.push(runner.providers.detect('local', true))
       if (next.codexModel !== old.codexModel) runner.providers.connections.codex.verifiedAt = undefined
       await Promise.all(check)
       notify('')
@@ -678,6 +779,8 @@ function register() {
     restoreTask: (id) => runner.center.restoreTask(id),
     codexList: (projectId) => runner.center.codexList(projectId),
     codexHistory: ({ id, seq }) => runner.center.codexHistory(id, seq),
+    deepseekHistory: ({ id, seq }) => runner.center.codexHistory(id, seq, 'deepseek'),
+    compareWorkspace: ({ id, force }) => fileWatch.read(id, force),
     trackCodex: (data) => runner.center.trackCodex(data),
     trackProject: (data) =>
       runner.center.trackProject(
@@ -778,6 +881,7 @@ function register() {
     saveTeam: (data) => portfolio.link(data),
     roomQuota: (data) => portfolio.meetings.quota(data),
     roomSend: (data) => portfolio.meetings.send(data),
+    runRelay: (data) => portfolio.meetings.relay(data),
     roomStop: ({ id, callId }) => portfolio.meetings.stop(id, callId),
     roomDecision: ({ id, choice }) => portfolio.meetings.decide(id, choice),
     roomPlan: (input) => portfolio.plan(input),
@@ -855,6 +959,7 @@ function register() {
         event.senderFrame !== win.webContents.mainFrame ||
         event.senderFrame?.url.split('#')[0] !== pathToFileURL(entry).href ||
         changingVersion ||
+        profiles.busy ||
         exiting
       )
         throw Error('请在工作台中选择资料。')
@@ -875,12 +980,24 @@ function register() {
       )
         throw Error('不允许此请求。')
       if (exiting || changingVersion) throw Error('正在升级或退出工作台。')
+      if (profiles.busy && key !== 'state') throw Error('正在处理本机数据，请稍后重试。')
+      if (watch && monitoring) {
+        const channels = checkKeys(key, body, store)
+        if (channels.length) await clientWatch.refresh(channels, true)
+        if (exiting || changingVersion || profiles.busy) throw Error('窗口或数据状态已变化，请稍后重试。')
+      }
       const data = await api[key](body as never)
       return { ok: true, data }
     } catch (e) {
       return { ok: false, error: errorText(e) }
     }
   })
+  return () => {
+    if (!watch) return
+    monitoring = true
+    win.on('focus', inspectChange)
+    inspectChange()
+  }
 }
 async function createWindow() {
   win = new BrowserWindow({
@@ -913,7 +1030,7 @@ async function createWindow() {
   })
   win.on('close', (e) => {
     if (exiting) return
-    if (organizer?.busy || teamSync?.busy) {
+    if (organizer?.busy || teamSync?.busy || profiles?.busy) {
       e.preventDefault()
       void dialog.showMessageBox(win, { message: '正在整理或同步资料，请等待完成或取消后退出。' })
       return
@@ -965,10 +1082,15 @@ async function main() {
   ensure(stateDir)
   session.defaultSession.setPermissionRequestHandler((_wc, _p, cb) => cb(false))
   session.defaultSession.setPermissionCheckHandler(() => false)
-  store = new Store(join(stateDir, 'workspace.sqlite'))
+  store = await openProfile(stateDir, previousData)
+  const launch = noteLaunch(store, app.getVersion())
   store.recover()
   const lib = new Library(store, documents, libraryRoot)
   await lib.init()
+  if (launch.result === 'incomplete')
+    lib.alerts.push(
+      '上次升级未完成，当前运行 v' + launch.current + '。请在版本更新中重新选择已核验的安装包。',
+    )
   const projects = new Projects(store, lib)
   const initial: EngineInfo = {
     version: '',
@@ -1011,10 +1133,11 @@ async function main() {
     .detect()
     .then(() => notify(''))
     .catch(() => notify(''))
-  register()
+  const inspectChange = register()
   await createWindow()
-  for (const key of ['deepseek', 'antigravity'] as const)
-    void runner.providers.detect(key).then(() => notify(''))
+  const checks = (['deepseek', 'antigravity'] as const).map((key) =>
+    runner.providers.detect(key).then(() => notify('')),
+  )
   if (runner.providers.options.provider === 'local')
     void runner.providers.detect('local').then(() => notify(''))
   const engine = await detectEngine(store.get<string>('setting', 'codex'))
@@ -1022,6 +1145,8 @@ async function main() {
     runner.engine = engine
     notify('')
   }
+  await Promise.allSettled(checks)
+  if (!exiting && !win.isDestroyed()) inspectChange()
   for (const t of store.summaries().filter((t) => active(t.status))) notify(t.id)
 }
 if (!instance) app.quit()

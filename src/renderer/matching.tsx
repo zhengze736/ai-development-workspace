@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
+import { passiveChoices, type AssetSignal } from '../shared/assets'
 import { AlertCircle, BookOpen, Check, ChevronDown, ClipboardCheck, Plus, ScanSearch, X } from 'lucide-react'
 import {
   kitIds,
@@ -108,7 +109,27 @@ export function MatchPanel({
     catalog,
     input.resourceIds,
   )
-  const ranked = recommend(available, role, input.request, kitIds(state, role), input.resourceIds)
+  const [past, remember] = useState<{ projectId: string; items: AssetSignal[] }>()
+  const projectId = project?.id
+  useEffect(() => {
+    let live = true
+    if (projectId)
+      void call('projectEvidence', projectId)
+        .then((items) => {
+          if (live) remember({ projectId, items })
+        })
+        .catch(() => {
+          if (live) remember(undefined)
+        })
+    return () => {
+      live = false
+    }
+  }, [projectId])
+  const ranked = recommend(available, role, input.request, kitIds(state, role), input.resourceIds, {
+    stack: project?.stack || '',
+    history: past && past.projectId === projectId ? past.items : [],
+  })
+  const additions = passiveChoices(available, ranked, role, input.resourceIds)
   const rules = input.requiredComponents || []
   const chosen = available.filter((r) => input.resourceIds.includes(r.id))
   const cards = chosen.filter((r) => r.kind === 'practice' || r.guide?.criteria)
@@ -185,6 +206,17 @@ export function MatchPanel({
       </button>
       {open && (
         <div className="match-list">
+          {additions.length > 0 && (
+            <div className="match-line">
+              <small>仅添加资料 · {additions.map((r) => r.name).join('、')}</small>
+              <button
+                className="btn"
+                onClick={() => select([...input.resourceIds, ...additions.map((r) => r.id)])}
+              >
+                采用推荐资料（{additions.length}）
+              </button>
+            </div>
+          )}
           {items.map((r) => {
             const hit = ranked.find((x) => x.id === r.id),
               yes = input.resourceIds.includes(r.id)

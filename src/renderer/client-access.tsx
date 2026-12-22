@@ -472,7 +472,7 @@ function AccessForm({
                 : client === 'antigravity'
                   ? '反重力可预填草稿，请在客户端核对所选工程。'
                   : extension
-                    ? '已检测到桌面扩展，可新建并发送任务。'
+                    ? '已登记桌面扩展。发送前会检查连接，收到回执后才确认送达。'
                     : '未检测到扩展，复制草稿后在 DeepSeek 选择项目并粘贴。'}
           </small>
           <div className="actions wrap">

@@ -41,7 +41,7 @@ type Job = Pick<
   | 'mode'
   | 'launchDeepSeek'
 > & { newSocket?: () => Socket }
-type Link = 'task' | 'focus' | 'probe'
+type Link = 'task' | 'focus' | 'probe' | 'history'
 type Transport = {
   id?: string
   workspace?: string
@@ -133,19 +133,32 @@ function exchange(
             retry: false,
             answer:
               data.reconnect === 1
-                ? '桌面扩展已连接，支持断线续接。未发送消息。'
+                ? data.history === 1
+                  ? '桌面扩展已连接，支持断线续接和原对话核对。未发送消息。'
+                  : '桌面扩展已连接，支持断线续接。未发送消息。'
                 : '桌面扩展已连接。更新扩展后可支持发送后的断线续接。未发送消息。',
           })
+        if (link === 'history' && data.history !== 1)
+          throw Error('当前扩展仅支持打开原对话。请在设置中更新 DeepSeek 扩展。')
         if (watch && data.reconnect !== 1) throw Error(ref.turn ? incomplete : uncertain)
         const payload = JSON.stringify(
           watch
             ? { action: 'watch', deliveryId: key, cwd: job.cwd }
             : {
-                action: link === 'focus' ? 'open' : previous?.id ? 'resume' : 'start',
+                action:
+                  link === 'history'
+                    ? 'history'
+                    : link === 'focus'
+                      ? 'open'
+                      : previous?.id
+                        ? 'resume'
+                        : 'start',
                 session: previous?.id,
                 workspace: previous?.id ? previous.workspace : undefined,
                 cwd: job.cwd,
-                ...(link === 'focus' ? {} : { message: job.message, mode: job.mode, deliveryId: key }),
+                ...(link === 'focus' || link === 'history'
+                  ? {}
+                  : { message: job.message, mode: job.mode, deliveryId: key }),
               },
         )
         if (link === 'task' && !watch) {
@@ -162,6 +175,17 @@ function exchange(
       if (data.type === 'error') {
         if (data.submitted === false && !ref.turn && ref.canWatch) progress({ delivery: 'not-sent' })
         throw Error(redact(String(data.message)).slice(0, 340) || 'DeepSeek 返回异常，需核对原会话。')
+      }
+      if (link === 'history') {
+        if (
+          data.type !== 'history' ||
+          data.id !== previous?.id ||
+          data.workspace !== previous?.workspace ||
+          !Array.isArray(data.turns) ||
+          data.turns.length > 8
+        )
+          throw Error('DeepSeek 返回了错配的会话，未显示内容。')
+        return finish(undefined, { retry: false, answer: line })
       }
       if (data.type === 'session' && !hasSession) {
         const sid = sessionId('deepseek', data.id)
@@ -243,6 +267,60 @@ function exchange(
       lost()
     }
   })
+}
+
+export async function readDeepSeekHistory(
+  cwd: string,
+  previous: import('../shared/model').Conversation,
+  home = deepseekHome(),
+): Promise<import('../shared/model').CodexHistory> {
+  const id = sessionId('deepseek', previous.id)
+  if (previous.provider !== 'deepseek' || !previous.workspace || !previous.sent)
+    throw Error('尚未确认这段对话的归属。')
+  const config = endpoint(home)
+  if (!config) throw Error('请先启动 DeepSeek 并连接桌面扩展。')
+  const deadline = Date.now() + 8500
+  const result = await exchange(
+    {
+      cwd,
+      previous,
+      mode: 'analyze',
+      timeout: 8500,
+      message: '',
+      signal: AbortSignal.timeout(8600),
+      open: async () => {},
+      log: () => {},
+      progress: () => {},
+    },
+    'history',
+    config,
+    {},
+    randomUUID(),
+    deadline,
+    deadline,
+  )
+  if (result.retry) throw Error('DeepSeek 读取中断，请在原应用核对。')
+  const page = JSON.parse(result.answer)
+  const turns = page.turns.map((row: Record<string, unknown>) => {
+    if (
+      !row ||
+      typeof row.id !== 'string' ||
+      !/^[a-zA-Z0-9_:-]{1,128}$/.test(row.id) ||
+      typeof row.prompt !== 'string' ||
+      typeof row.reply !== 'string'
+    )
+      throw Error('对话格式已变化，请更新扩展。')
+    return {
+      id: row.id,
+      prompt: redact(row.prompt).slice(0, 3200),
+      reply: redact(row.reply)
+        .replace(/\s*ADW_(READY|BLOCKED)\s*$/, '')
+        .slice(0, 12000),
+      completed: row.completed === true,
+      time: typeof row.time === 'number' && Number.isFinite(row.time) ? row.time : undefined,
+    }
+  })
+  return { id, title: 'DeepSeek', updated: Date.now(), turns, more: page.more === true }
 }
 
 async function openWithin(fn: () => Promise<unknown>, signal: AbortSignal, ms: number) {

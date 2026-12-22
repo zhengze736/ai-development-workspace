@@ -382,6 +382,7 @@ const guides: Record<Provider, string> = {
     '支持本机 OpenAI 兼容 HTTP 服务，如 Ollama。先启动服务，输入 /v1 地址后保存并检测，再选择模型。此入口只分析文字，不安装模型。',
 }
 const tabs = [
+  ['health', '连接检查', CheckCircle2],
   ['providers', '模型连接', Plug],
   ['intelligence', '记忆与图谱', Brain],
   ['defaults', '工作偏好', SlidersHorizontal],
@@ -486,10 +487,12 @@ function DeepSeekExtension() {
 import { lazy as lazyCo, Suspense as CoBoundary } from 'react'
 const Quota = lazyCo(() => import('./coordination').then((m) => ({ default: m.Quota })))
 const OneClick = lazyCo(() => import('./coordination').then((m) => ({ default: m.OneClick })))
+const ProfilePanel = lazyCo(() => import('./profile-panel').then((m) => ({ default: m.ProfilePanel })))
+const HealthPanel = lazyCo(() => import('./health-panel').then((m) => ({ default: m.HealthPanel })))
 export function Settings() {
   const co = useApp()
   const { state: s, refresh, toast, ask, tryRun, nav, draft, updateDraft } = useApp()
-  const [tab, setTab] = useState<string>(nav.id === 'intelligence' ? 'intelligence' : 'providers'),
+  const [tab, setTab] = useState<string>(tabs.find(([key]) => key === nav.id)?.[0] || 'providers'),
     [p, choose] = useState<Provider>(
       nav.id && Object.hasOwn(providers, nav.id) ? (nav.id as Provider) : s.options.provider,
     )
@@ -619,6 +622,19 @@ export function Settings() {
           </button>
         ))}
       </div>
+      {tab === 'health' && (
+        <CoBoundary fallback={<p role="status">打开连接检查…</p>}>
+          <HealthPanel
+            configure={(id) => {
+              if (id === 'intelligence') setTab('intelligence')
+              else {
+                choose(id)
+                setTab('providers')
+              }
+            }}
+          />
+        </CoBoundary>
+      )}
       {tab === 'intelligence' && <KnowledgeSettings />}
       {tab === 'providers' && (
         <>
@@ -899,6 +915,11 @@ export function Settings() {
             </button>
           </div>
         </Section>
+      )}
+      {tab === 'folders' && (
+        <CoBoundary fallback={null}>
+          <ProfilePanel />
+        </CoBoundary>
       )}
       {tab === 'folders' && (
         <Section title="个人资料" action={<Open target={{ kind: 'home' }} />}>

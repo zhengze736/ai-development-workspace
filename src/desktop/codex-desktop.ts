@@ -1,4 +1,4 @@
-import { appVersion } from '../shared/release'
+import { initializeCodex, UnsupportedHello } from './protocol'
 import { spawn } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
 import { createInterface } from 'node:readline'
@@ -15,7 +15,7 @@ type Envelope = {
   id?: number | string
   method?: string
   result?: unknown
-  error?: { message?: string }
+  error?: { code?: number; message?: string }
   params?: {
     threadId?: string
     turnId?: string
@@ -155,7 +155,11 @@ async function openCodex(job: DesktopJob, beforeThread: () => void) {
       )
       calls.set(id, (m) =>
         m.error
-          ? reject(Error(redact(m.error.message || 'Codex 请求失败。').slice(0, 400)))
+          ? reject(
+              method === 'initialize' && m.error.code === -32602
+                ? new UnsupportedHello('Codex 初始化参数不受支持。')
+                : Error(redact(m.error.message || 'Codex 请求失败。').slice(0, 400)),
+            )
           : resolve(m.result as T),
       )
       send({ id, method, params })
@@ -285,14 +289,8 @@ async function openCodex(job: DesktopJob, beforeThread: () => void) {
     }
   })
   try {
-    await request('initialize', {
-      clientInfo: {
-        name: 'ai_development_workspace',
-        title: 'AI Development Workspace',
-        version: appVersion,
-      },
-      capabilities: { experimentalApi: true },
-    })
+    const hello = await initializeCodex((params) => request('initialize', params))
+    if (hello === 'standard') log('Codex 使用标准初始化参数，原权限和工程范围保持不变。')
     send({ method: 'initialized', params: {} })
     const settings = {
       sandbox: job.mode === 'analyze' ? 'read-only' : 'workspace-write',

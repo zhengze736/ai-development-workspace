@@ -596,6 +596,19 @@ export class PersonalMemory {
       this.pending = false
     }
   }
+  async checkCurrent() {
+    if (this.pending) throw Error('正在处理个人记忆。')
+    this.pending = true
+    try {
+      this.reload()
+      const { target } = this.connection
+      const source = this.target(target)
+      await executeNote(target, this.env, source)
+      if (this.target(target).id !== source.id) throw Error('笔记库已变化。')
+    } finally {
+      this.pending = false
+    }
+  }
   async connect(channel: MemoryChannel) {
     await this.use(channel, async () => {
       this.reload()

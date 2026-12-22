@@ -52,7 +52,7 @@ import {
 } from './ui'
 import { Home, Projects, ProjectView, TaskList } from './workspace'
 import { Library, ResourceDetail, Help } from './library'
-import { TaskView } from './task'
+const TaskView = lazy(() => import('./task').then((m) => ({ default: m.TaskView })))
 import './theme.css'
 import './screens.css'
 import './workspace-v2.css'
@@ -61,6 +61,9 @@ import './task-center.css'
 import './catalog.css'
 import './asset-bank.css'
 import './experience.css'
+import './quality.css'
+import { clientBadge } from '../shared/health'
+import { ChevronDown, Ellipsis } from 'lucide-react'
 
 const screens: Record<Screen, string> = {
   home: '工作台',
@@ -207,6 +210,17 @@ function Shell({ collapse, setCollapse }: { collapse: boolean; setCollapse: (b: 
   const currentTask = nav.screen === 'task' ? state.tasks.find((t) => t.id === nav.id) : undefined
   const provider = currentTask?.provider || draft.provider || state.options.provider
   const connection = state.connections[provider]
+  const [expanded, expand] = useState(() => localStorage.getItem('workspace-navigation') === 'full')
+  const [, refreshBadge] = useState(0)
+  useEffect(() => {
+    const id = setInterval(() => refreshBadge(Date.now()), 30000)
+    return () => clearInterval(id)
+  }, [])
+  const label = clientBadge(
+    provider,
+    connection,
+    !!(currentTask?.desktop || (!currentTask && draft.destination === 'desktop')),
+  )
   const desktopError =
     (provider === 'deepseek' || provider === 'codex') &&
     (currentTask?.desktop || (nav.screen === 'home' && draft.destination === 'desktop'))
@@ -260,7 +274,7 @@ function Shell({ collapse, setCollapse }: { collapse: boolean; setCollapse: (b: 
       case 'assets':
         return <AssetBank key={(nav.id || 'list') + (nav.role || 'all') + (nav.projectId || '')} />
       case 'home':
-        return <Home />
+        return <Home simple={!expanded} />
       case 'projects':
         return <Projects />
       case 'project':
@@ -275,11 +289,15 @@ function Shell({ collapse, setCollapse }: { collapse: boolean; setCollapse: (b: 
       case 'file':
         return <ResourceDetail key={nav.id} />
       case 'settings':
-        return <Settings />
+        return <Settings key={nav.id || 'providers'} />
       case 'help':
         return <Help />
       case 'task':
-        return <TaskView key={nav.id} />
+        return (
+          <Suspense fallback={<div className="loading">正在读取任务…</div>}>
+            <TaskView key={nav.id} />
+          </Suspense>
+        )
     }
   }
   const running = state.tasks.filter((t) => active(t.status)).length
@@ -294,21 +312,50 @@ function Shell({ collapse, setCollapse }: { collapse: boolean; setCollapse: (b: 
           <strong>AI Workspace</strong>
         </div>
         <nav aria-label="主菜单">
-          <div className="nav-group">{menu.slice(0, 10).map(entry)}</div>
-          <div className="nav-hint">能力与分类</div>
-          <div className="nav-group">{menu.slice(10).map(entry)}</div>
+          <div className="nav-group">
+            {[menu[0], menu[2], menu[4], menu[1]].map(entry)}
+            {!!counter && entry(menu[5])}
+            <button
+              className="nav-link"
+              aria-label={expanded ? '收起更多功能' : '展开更多功能'}
+              title={expanded ? '收起更多功能' : '展开更多功能'}
+              aria-expanded={expanded}
+              onClick={() => {
+                expand(!expanded)
+                localStorage.setItem('workspace-navigation', expanded ? 'simple' : 'full')
+              }}
+            >
+              <Ellipsis size={18} />
+              <span>{expanded ? '收起更多功能' : '更多功能'}</span>
+              <ChevronDown className="disclose" size={14} />
+            </button>
+          </div>
+          {expanded && (
+            <>
+              <div className="nav-group nav-shortcuts">
+                {menu
+                  .slice(3, 10)
+                  .filter(([s]) => s !== 'tasks' && !(counter && s === 'review'))
+                  .map(entry)}
+              </div>
+              <div className="nav-hint">能力与分类</div>
+              <div className="nav-group">{menu.slice(10).map(entry)}</div>
+            </>
+          )}
         </nav>
         <div className="nav-bottom">
-          <button
-            className="nav-link"
-            title="打开资料目录"
-            aria-label="打开资料目录"
-            onClick={() => tryRun(() => call('open', { kind: 'home' }))}
-          >
-            <FolderOpen size={18} />
-            <span>资料目录</span>
-          </button>
-          {entry(['help', '使用指南', BookOpen])}
+          {expanded && (
+            <button
+              className="nav-link"
+              title="打开资料目录"
+              aria-label="打开资料目录"
+              onClick={() => tryRun(() => call('open', { kind: 'home' }))}
+            >
+              <FolderOpen size={18} />
+              <span>资料目录</span>
+            </button>
+          )}
+          {expanded && entry(['help', '使用指南', BookOpen])}
           {entry(['settings', 'AI 与设置', Settings2])}
         </div>
       </aside>
@@ -366,25 +413,8 @@ function Shell({ collapse, setCollapse }: { collapse: boolean; setCollapse: (b: 
                 : desktopError || connection.error || connection.info
             }
           >
-            <i
-              className={
-                !isAgyDraft && !desktopError && connection.ready && !connection.error ? 'online' : ''
-              }
-            />
-            {providers[provider]}{' '}
-            {isAgyDraft
-              ? '桌面草稿'
-              : desktopError
-                ? '桌面需重连'
-                : connection.error
-                  ? '需检查'
-                  : connection.verifiedAt
-                    ? '已验证'
-                    : connection.ready
-                      ? provider === 'codex'
-                        ? '已登录'
-                        : '已检测'
-                      : '待连接'}
+            <i className={['已登录', '已验证', '桌面已验证', '扩展已连接'].includes(label) ? 'online' : ''} />
+            {providers[provider]} {label}
           </button>
           {page !== 'home' && (
             <button className="btn primary compact" onClick={() => go({ screen: 'home', focus: true })}>

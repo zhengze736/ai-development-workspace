@@ -1,4 +1,4 @@
-import { appVersion } from '../shared/release'
+import { supportedAcp, acpHello, type AcpInit } from './protocol'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import type { PermissionRequest } from '../shared/model'
@@ -239,16 +239,8 @@ export async function runAgyAcp(job: AgyAcpJob) {
     }
   })
   try {
-    const init = await call<{ protocolVersion: number; agentCapabilities?: { loadSession?: boolean } }>(
-      'initialize',
-      {
-        protocolVersion: 1,
-        clientCapabilities: {},
-        clientInfo: { name: 'ai-development-workspace', version: appVersion },
-      },
-    )
-    if (init?.protocolVersion !== 1) throw Error('当前反重力 ACP 协议版本不兼容。')
-    if (previous && !init.agentCapabilities?.loadSession) throw Error('当前反重力不支持恢复会话，已停止。')
+    const init = await call<AcpInit>('initialize', acpHello())
+    supportedAcp(init, !!previous)
     const session = await call<Session>(previous ? 'session/load' : 'session/new', {
       cwd,
       mcpServers: tracking?.clientTool ? [{ ...tracking.clientTool, env: [] }] : [],

@@ -3,6 +3,8 @@ import { validateInput } from './checks'
 import type { OrcaTask } from '../shared/orca'
 import { verifyLinks } from '../shared/assets'
 import { randomUUID } from 'node:crypto'
+import { readDeepSeekHistory } from './deepseek-desktop'
+import { noteClientMessages } from './follow'
 import { join } from 'node:path'
 import { active, type Attempt, type Commands, type Project, type Task } from '../shared/model'
 import { getCodexEntry, listCodex, readCodexHistory } from './codex-history'
@@ -56,21 +58,36 @@ export class TaskCenter {
     return listCodex(this.runner.engine, this.project(projectId).path)
   }
   private reads = new Map<string, ReturnType<typeof readCodexHistory>>()
-  codexHistory(id: string, seq: number) {
+  codexHistory(id: string, seq: number, provider: 'codex' | 'deepseek' = 'codex') {
     const t = this.db.task(id)
     this.runner.projects.verify(t.project)
     if (active(t.status) || this.runner.live.has(t.id) || running(t.attempts.at(-1)?.pid))
       throw Error('正在接收本轮回复，请稍后刷新。')
     const c = t.attempts.find((a) => a.seq === seq)?.conversation
-    const threadId = t.tracking?.threadId || (c?.provider === 'codex' && c.id)
-    if (!threadId) throw Error('没有关联的 Codex 对话。')
-    const key = t.id + '-' + threadId
+    const threadId = (provider === 'codex' && t.tracking?.threadId) || (c?.provider === provider && c.id)
+    if (!threadId || this.db.project(t.project.id).path !== t.project.path)
+      throw Error('没有关联所选客户端的当前项目对话。')
+    const key = t.id + '-' + provider + '-' + threadId + '-' + seq
     const existing = this.reads.get(key)
     if (existing) return existing
     if (this.reads.size >= 3) throw Error('正在读取其他对话，请稍后刷新。')
-    const read = readCodexHistory(this.runner.engine, t.project.path, threadId)
+    const read = (
+      provider === 'codex'
+        ? readCodexHistory(this.runner.engine, t.project.path, threadId)
+        : readDeepSeekHistory(t.project.path, c!)
+    )
       .then((data) => {
-        this.db.task(id)
+        const current = this.db.task(id)
+        if (
+          data.id !== threadId ||
+          current.updated !== t.updated ||
+          active(current.status) ||
+          this.db.project(current.project.id).path !== t.project.path
+        )
+          throw Error('会话已变化，请重新打开任务。')
+        this.runner.projects.verify(current.project)
+        noteClientMessages(this.db, current, seq, data)
+        this.notify('follow')
         return data
       })
       .finally(() => this.reads.delete(key))

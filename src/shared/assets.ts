@@ -28,7 +28,9 @@ export type GrantView = {
   issue: string
   workspaceOnly: boolean
 }
+export type AssetSignal = { id: string; digest: string; chosen: number; verified: number }
 export type AssetCommands = {
+  projectEvidence: [string, AssetSignal[]]
   assetReceipts: [string, { project: string; role: string; kind: string; count: number; updated: number }[]]
   grantOverview: [undefined, GrantView[]]
   newPractice: [Practice, Resource]
@@ -117,6 +119,7 @@ export function recommend(
   request: string,
   defaults: string[] = [],
   selectedIds?: string[],
+  evidence?: { stack: string; history: AssetSignal[] },
 ) {
   const q = normalized(request.trim()).slice(0, 11000)
   if (!q) return []
@@ -156,7 +159,21 @@ export function recommend(
     const reason = [...new Set([...(exact ? [r.name] : []), ...words, ...hits])].slice(0, 4)
     const primary = r.kind === 'workflow' && (home || own)
     if (!primary && !reason.length && !names.length && !linked) continue
+    const history = evidence?.history.find((h) => h.id === r.id && h.digest === r.digest)
+    const stack = normalized(evidence?.stack || '')
+    const match = /\b(react|vue|angular|svelte|next\.js|electron|vite|typescript|python|node\.js)\b/g
+    const familiesForStack = [...new Set(desc.match(match) || [])]
+    const frameworks: string[] = stack.match(match) || []
+    const compatible = familiesForStack.filter((name) => frameworks.includes(name))
+    const specific = ['react', 'vue', 'angular', 'svelte']
+    const mismatch =
+      frameworks.some((f) => specific.includes(f)) &&
+      familiesForStack.some((f) => specific.includes(f)) &&
+      !compatible.some((f) => specific.includes(f))
+    if (mismatch && !exact && !home && !q.match(match)?.some((x) => familiesForStack.includes(x))) continue
     const score =
+      (history ? Math.min(history.chosen, 3) * 2 + Math.min(history.verified, 3) * 7 : 0) +
+      (compatible.length ? 10 : 0) +
       (linked ? 54 : 0) +
       (exact ? 80 : 0) +
       names.length * 19 +
@@ -167,6 +184,12 @@ export function recommend(
       (r.id === primaryId && own ? 4 : 0)
     const why = [
       linked ? '当前流程改进' : '',
+      history?.verified
+        ? '本项目已验证复用 ' + history.verified + ' 次'
+        : history?.chosen
+          ? '本项目已验收任务曾选用'
+          : '',
+      compatible.length ? '适配 ' + compatible.join(' / ') : '',
       reason.length ? '匹配 ' + reason.join('、') : '',
       names.join('、'),
       home ? '岗位常用' : own ? '本岗位' : '',
@@ -189,6 +212,31 @@ export function recommend(
     .slice(0, 8)
 }
 
+// Bulk adoption can only add passive material from this role. Keep a manually selected
+// workflow, component requirements and all execution permissions unchanged.
+export function passiveChoices(pool: Resource[], ranked: Recommendation[], role: Role, selected: string[]) {
+  const chosen = pool.filter((r) => selected.includes(r.id))
+  const picks: Resource[] = []
+  for (const item of ranked) {
+    if (selected.length + picks.length >= 16 || picks.length >= 4) break
+    const r = pool.find((x) => x.id === item.id && x.enabled)
+    if (
+      !r ||
+      selected.includes(r.id) ||
+      item.score < 12 ||
+      !['practice', 'styles', 'components'].includes(r.kind)
+    )
+      continue
+    const actual = r.role || roleOf(r.id)
+    if (actual !== 'common' && actual !== role) continue
+    if (r.workflowDigest && !chosen.some((x) => x.kind === 'workflow' && x.digest === r.workflowDigest))
+      continue
+    if ([...chosen, ...picks].some((x) => x.digest === r.digest || (x.kind === r.kind && x.name === r.name)))
+      continue
+    picks.push(r)
+  }
+  return picks
+}
 export function verifyLinks(items: Resource[]) {
   const active = items.find((r) => r.kind === 'workflow')
   const invalid = items.find((r) => r.workflowDigest && r.workflowDigest !== active?.digest)

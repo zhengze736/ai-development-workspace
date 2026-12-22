@@ -12,7 +12,7 @@ import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { resolve, join } from 'node:path'
 import { dshCommand } from '../src/desktop/providers.ts'
-import { runDeepSeekDesktop } from '../src/desktop/deepseek-desktop.ts'
+import { runDeepSeekDesktop, readDeepSeekHistory } from '../src/desktop/deepseek-desktop.ts'
 import { childEnv } from '../src/desktop/processes.ts'
 import { writeFileSync, mkdirSync, mkdtempSync } from 'node:fs'
 import assert from 'node:assert/strict'
@@ -239,6 +239,23 @@ async function round(previous) {
       assert.equal(answer, 'DS-OK-local')
       assert.equal(receipt.id, previous.id)
       assert.notEqual(receipt.turn, previous.turn)
+      const history = await readDeepSeekHistory(cwd, receipt, home)
+      const item = history.turns.find((t) => t.id === receipt.turn)
+      console.log(
+        '只读核对',
+        history.turns.map((t) => ({
+          same: t.id === receipt.turn,
+          prompt: t.prompt.length,
+          reply: t.reply.length,
+          completed: t.completed,
+        })),
+      )
+      assert.ok(history.turns.length>=4&&history.turns.every(t=>t.completed&&t.reply==='DS-OK-local'))
+      assert.ok(history.turns.every(t=>t.prompt.length<64))
+      assert.equal(item?.reply, answer)
+      assert.ok(item.prompt.includes('重启后续聊'))
+      assert.ok(item.completed)
+      await assert.rejects(readDeepSeekHistory(dir, receipt, home), /归属|不属于|变化/)
       console.log('通过 客户端重启后在原会话再次发送')
       return receipt
     }

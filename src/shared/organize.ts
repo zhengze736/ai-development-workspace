@@ -3,6 +3,7 @@ import type { Role, Provider } from './workspace'
 import type { Practice } from './assets'
 export type Brain = Extract<Provider, 'codex' | 'deepseek' | 'local'>
 export const brains: Brain[] = ['codex', 'deepseek', 'local']
+export type LessonMode = Brain | 'offline'
 export type Material = {
   text: string
   title: string
@@ -18,23 +19,24 @@ export type Lesson = {
   taskId: string
   projectId: string
   checkedAt: number
-  provider: Brain
+  provider: LessonMode
+  offline?: boolean
   state: 'working' | 'pending' | 'retry'
   draft?: Practice
 }
 export type CollectorState = {
-  policies: { projectId: string; provider: Brain }[]
-  inbox: Pick<Lesson, 'state' | 'taskId' | 'projectId' | 'provider'>[]
+  policies: { projectId: string; provider: LessonMode }[]
+  inbox: (Pick<Lesson, 'state' | 'taskId' | 'projectId' | 'provider' | 'offline'> & { copies?: number })[]
 }
 export type OrganizeCommands = {
-  selectedMaterial:[string,Material]
+  selectedMaterial: [string, Material]
   pickMaterial: [{ folder: boolean }, Material | null]
   analyzeMaterial: [{ text: string; provider: Brain; role: Role; kind?: Kind; requestId: string }, Practice]
   cancelMaterial: [string, void]
   importMaterial: [{ token: string; kind: Kind; draft: Practice }, Resource]
   taskLesson: [string, Lesson]
   dismissLesson: [string, void]
-  autoLesson: [{ projectId: string; provider: Brain | null }, void]
+  autoLesson: [{ projectId: string; provider: LessonMode | null }, void]
 }
 export const guidanceFile = 'ADW-使用说明.md'
 export function guidanceText(p: Practice) {

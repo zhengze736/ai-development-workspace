@@ -11,11 +11,11 @@ const installerDirectoryExe = (version: string) =>
   resolve('delivery', version, 'win-unpacked', product + '.exe')
 const previousVersion =
   process.env.ADW_PREVIOUS_VERSION ||
-  ['0.11.0', '0.10.0', '0.9.0', '0.8.0', '0.7.0', '0.6.0', '0.5.0'].find((v) =>
+  ['0.11.1', '0.11.0', '0.10.0', '0.9.0', '0.8.0', '0.7.0', '0.6.0', '0.5.0'].find((v) =>
     existsSync(installerDirectoryExe(v)),
   ) ||
   '0.7.0'
-assert.match(previousVersion, /^0\.(?:[5-9]|10|11)\.0$/)
+assert.match(previousVersion, /^0\.(?:(?:[5-9]|10)\.0|11\.[01])$/)
 const previous = installerDirectoryExe(previousVersion)
 const current = process.env.ADW_EXE
 const config = join(dir, 'state/workspace.sqlite')

@@ -1,4 +1,5 @@
 import { wordText } from './word-text'
+import { suggestedTags } from '../shared/experience'
 import { isAbsolute, relative } from 'node:path'
 import { realpathSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
@@ -10,6 +11,7 @@ import {
   reviewSource,
   guidanceFile,
   type Brain,
+  type LessonMode,
   type Material,
   type Lesson,
   type CollectorState,
@@ -75,6 +77,56 @@ export function sanitizedText(s: string) {
         ),
     )
   return lines.join('\n').trim().slice(0, 12000)
+}
+export function localLesson(t: Task): Practice | undefined {
+  if (!acceptable(t)) return
+  const clean = (s: string, n: number) =>
+    sanitizedText(s)
+      .replace(/\s+/g, ' ')
+      .replace(/(?:https?:\/\/\S+|[A-Za-z]:[\\/]\S+|[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}|1[3-9]\d{9})/g, '')
+      .trim()
+      .slice(0, n)
+  const title = clean(t.title, 54)
+  const note = clean(t.verdict?.note || '', 900)
+  const criteria = [...new Set(t.input.acceptance.map((x) => clean(x, 360)).filter(Boolean))].slice(0, 6)
+  const checks = [
+    ...new Set(
+      (t.attempts.at(-1)?.checks || [])
+        .filter((c) => c.status === 'pass')
+        .map((c) => clean(c.name, 100))
+        .filter(Boolean),
+    ),
+  ].slice(0, 5)
+  if (!title || (!criteria.length && note.length < 10)) return
+  const source = [title, ...criteria, note].join(' ')
+  try {
+    return checkedPractice({
+      name: titleDir(title),
+      version: '1.0.0',
+      category: '验收规则',
+      role: t.input.role || 'common',
+      tags: suggestedTags(source) || '验收',
+      content: [
+        '适用场景 · ' + title,
+        note && '验收结论 · ' + note,
+        checks.length ? '已通过的检查 · ' + checks.join('、') : '',
+      ]
+        .filter(Boolean)
+        .join('\n'),
+      criteria: criteria.join('\n'),
+    })
+  } catch {
+    return
+  }
+}
+function equivalent(a: Lesson, b: Lesson) {
+  return (
+    a.projectId === b.projectId &&
+    a.state === 'pending' &&
+    b.state === 'pending' &&
+    !!a.draft &&
+    JSON.stringify(a.draft) === JSON.stringify(b.draft)
+  )
 }
 export function modelDraft(answer: string): Practice {
   if (!answer.trim() || answer.length > 24000 || answer.includes('[已隐藏]'))
@@ -154,7 +206,7 @@ export class Organizer {
   }
   state(): CollectorState {
     const items = this.db.list<Lesson>('pendingLesson')
-    const policies = this.db.list<{ projectId: string; provider: Brain }>('autoLesson')
+    const policies = this.db.list<{ projectId: string; provider: LessonMode }>('autoLesson')
     if (!items.length) return { policies, inbox: [] }
     const projects = this.db.projects()
     const accepted = new Set(
@@ -163,36 +215,51 @@ export class Organizer {
         .filter((t) => t.status === 'accepted')
         .map((t) => t.id),
     )
-    return {
-      policies: policies.filter((k) => projects.some((p) => p.id === k.projectId)),
-      inbox: items
-        .filter(
-          (i) =>
-            accepted.has(i.taskId) &&
-            projects.some((p) => p.id === i.projectId) &&
-            mark(this.db.task(i.taskId)) === i.checkedAt,
-        )
-        .map((i) => ({
-          taskId: i.taskId,
-          projectId: i.projectId,
-          provider: i.provider,
-          state: i.state === 'working' && !this.background.has(i.taskId) ? 'retry' : i.state,
-        })),
+    const inbox: CollectorState['inbox'] = []
+    const grouped = new Map<string, CollectorState['inbox'][number]>()
+    for (const i of items) {
+      if (
+        !accepted.has(i.taskId) ||
+        !projects.some((p) => p.id === i.projectId) ||
+        mark(this.db.task(i.taskId)) !== i.checkedAt
+      )
+        continue
+      const key = i.state === 'pending' && i.draft ? JSON.stringify([i.projectId, i.draft]) : i.taskId
+      const prev = grouped.get(key)
+      if (prev) {
+        prev.copies = (prev.copies || 1) + 1
+        continue
+      }
+      const row: CollectorState['inbox'][number] = {
+        taskId: i.taskId,
+        projectId: i.projectId,
+        provider: i.provider,
+        offline: i.offline,
+        state: i.state === 'working' && !this.background.has(i.taskId) ? 'retry' : i.state,
+      }
+      grouped.set(key, row)
+      inbox.push(row)
     }
+    return { policies: policies.filter((k) => projects.some((p) => p.id === k.projectId)), inbox }
   }
-  policy(projectId: string, provider: Brain | null) {
+  policy(projectId: string, provider: LessonMode | null) {
     this.db.project(projectId)
     if (provider === null) {
       this.db.remove('autoLesson', projectId)
       for (const item of this.db.list<Lesson>('pendingLesson'))
         if (item.projectId === projectId && item.state === 'working') this.cancel('lesson-' + item.taskId)
     } else {
-      onlyBrain(provider)
+      if (provider !== 'offline') onlyBrain(provider)
       this.db.set('autoLesson', projectId, { projectId, provider })
     }
   }
   dismiss(id: string) {
     this.cancel('lesson-' + id)
+    const row = this.db.get<Lesson>('pendingLesson', id)
+    if (row?.draft)
+      for (const other of this.db.list<Lesson>('pendingLesson')) {
+        if (equivalent(row, other)) this.db.remove('pendingLesson', other.taskId)
+      }
     this.db.remove('pendingLesson', id)
   }
   lesson(id: string): Lesson {
@@ -210,7 +277,7 @@ export class Organizer {
   capture(id: string) {
     const t = this.db.task(id)
     if (!acceptable(t)) return
-    const policy = this.db.get<{ provider: Brain }>('autoLesson', t.project.id)
+    const policy = this.db.get<{ provider: LessonMode }>('autoLesson', t.project.id)
     if (!policy || this.background.has(id)) return
     const existing = this.db.get<Lesson>('pendingLesson', id)
     if (existing?.checkedAt === mark(t) && existing.state === 'pending') return
@@ -220,6 +287,20 @@ export class Organizer {
       projectId: t.project.id,
       state: 'working',
       provider: policy.provider,
+    }
+    const fallback = () => {
+      const draft = localLesson(t)
+      this.db.set('pendingLesson', id, {
+        ...rec,
+        state: draft ? 'pending' : 'retry',
+        draft,
+        offline: !!draft,
+      })
+      this.notify()
+    }
+    if (policy.provider === 'offline') {
+      fallback()
+      return
     }
     this.db.set('pendingLesson', id, rec)
     const text = sanitizedText(
@@ -243,15 +324,17 @@ export class Organizer {
         const current = this.db.get<Lesson>('pendingLesson', id)
         if (
           current?.checkedAt === rec.checkedAt &&
-          this.db.get<{ provider: Brain }>('autoLesson', t.project.id)?.provider === policy.provider
+          this.db.get<{ provider: LessonMode }>('autoLesson', t.project.id)?.provider === policy.provider
         ) {
           this.lesson(id)
           this.db.set('pendingLesson', id, { ...rec, state: 'pending', draft })
         }
       })
       .catch(() => {
-        if (this.db.get<Lesson>('pendingLesson', id)?.checkedAt === rec.checkedAt)
-          this.db.set('pendingLesson', id, { ...rec, state: 'retry' })
+        if (this.db.get<Lesson>('pendingLesson', id)?.checkedAt !== rec.checkedAt) return
+        if (this.db.get<{ provider: LessonMode }>('autoLesson', t.project.id)?.provider === policy.provider)
+          fallback()
+        else this.db.set('pendingLesson', id, { ...rec, state: 'retry' })
       })
       .finally(() => {
         this.background.delete(id)

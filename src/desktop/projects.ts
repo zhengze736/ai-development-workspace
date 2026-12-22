@@ -105,13 +105,13 @@ export class Projects {
     private db: Store,
     private library: Library,
   ) {}
-  add(path: string) {
+  inspect(path: string) {
     const root = localFolder(path)
     if (
       root
         .split(/[\\/]/)
         .some((part) =>
-          ['.ssh', '.aws', '.codex', '.gnupg', '.svn', '.git', 'node_modules'].includes(part.toLowerCase()),
+          ['.ssh', '.aws', '.codex', '.adw-data', '.gnupg', '.svn', '.git', 'node_modules'].includes(part.toLowerCase()),
         )
     )
       throw Error('请选择具体项目目录，不能使用凭据或工具内部目录。')
@@ -135,6 +135,10 @@ export class Projects {
     p.provider = old?.provider
     p.starter = old?.starter
     p.installable = old?.installable
+    return p
+  }
+  add(path: string) {
+    const p=this.inspect(path)
     this.db.set('project', p.id, p)
     return p
   }

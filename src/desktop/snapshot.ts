@@ -10,7 +10,7 @@ export type Snapshot = {
   incomplete?: boolean
   limited: boolean
 }
-export async function snapshot(root: string, abort?: AbortSignal): Promise<Snapshot> {
+export async function snapshot(root: string, abort?: AbortSignal, hashesOnly=false): Promise<Snapshot> {
   const binary =
     /\.(?:png|ico|jpe?g|webp|gif|woff2?|ttf|otf|mp[34]|wav|webm|ogg|glb|fbx|uasset|umap|pdf|docx?|xlsx?|pptx?|gz|tgz)$/i
   const files: Snapshot['files'] = new Map()
@@ -68,7 +68,7 @@ export async function snapshot(root: string, abort?: AbortSignal): Promise<Snaps
           const data = await fs.readFile(path)
           bytes += data.length
           let text: string | undefined
-          if (data.length <= 96 * 1024 && !data.includes(0) && textSize < 16 * 1024 * 1024) {
+          if (!hashesOnly && data.length <= 96 * 1024 && !data.includes(0) && textSize < 16 * 1024 * 1024) {
             text = redact(data.toString('utf8'))
             textSize += data.length
           }

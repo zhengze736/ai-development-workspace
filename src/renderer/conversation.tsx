@@ -19,6 +19,8 @@ export function Transcript({ task, attempt }: { task: Task; attempt?: Attempt })
   const [loading, wait] = useState(true)
   const [revision, bump] = useState(0)
   const threadId = task.tracking?.threadId || attempt?.conversation?.id
+  const deep = attempt?.conversation?.provider === 'deepseek'
+  const client = deep ? 'DeepSeek' : 'Codex'
   const turnId = attempt?.conversation?.turn
   const seq = attempt?.seq || 0
   useEffect(() => {
@@ -30,7 +32,7 @@ export function Transcript({ task, attempt }: { task: Task; attempt?: Attempt })
       busy = true
       wait(true)
       fail('')
-      void call('codexHistory', { id: task.id, seq })
+      void call(deep ? 'deepseekHistory' : 'codexHistory', { id: task.id, seq })
         .then((x) => {
           if (current) setData(x)
         })
@@ -44,41 +46,47 @@ export function Transcript({ task, attempt }: { task: Task; attempt?: Attempt })
         })
     }
     refresh()
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible' && document.hasFocus()) refresh()
+    }, 45000)
     window.addEventListener('focus', refresh)
     return () => {
       current = false
+      window.clearInterval(timer)
       window.removeEventListener('focus', refresh)
     }
-  }, [revision, task.id, seq, threadId])
+  }, [revision, task.id, seq, threadId, deep])
   const found = turnId && data?.turns.find((t) => t.id === turnId)
   const recovered = found && !attempt?.reply && found.reply ? found : undefined
   const known = new Set(task.attempts.map((a) => a.conversation?.turn).filter(Boolean))
   const other = data?.turns.filter((t) => !known.has(t.id)) || []
   return (
-    <section className="codex-transcript" aria-label="Codex 对话记录">
+    <section className="codex-transcript" aria-label={client + ' 对话记录'}>
       <div className="flex wrap">
         <b className="flex">
           <MessagesSquare size={16} />
-          {task.tracking ? 'Codex 对话' : recovered ? '已从 Codex 读回回复' : '客户端记录'}
+          {task.tracking ? 'Codex 对话' : recovered ? '已从 ' + client + ' 读回回复' : '客户端记录'}
         </b>
         <div className="spacer" />
         <button className="bare accent" disabled={loading} onClick={() => bump((x) => x + 1)}>
           <RefreshCw className={loading ? 'spin' : ''} size={14} />
           {loading ? '正在读取…' : '刷新对话'}
         </button>
-        <button
-          className="icon"
-          aria-label="复制对话链接"
-          title="复制对话链接"
-          onClick={() =>
-            tryRun(async () => {
-              await call('copy', 'codex://threads/' + threadId)
-              toast('已复制原对话链接。')
-            })
-          }
-        >
-          <Copy size={15} />
-        </button>
+        {!deep && (
+          <button
+            className="icon"
+            aria-label="复制对话链接"
+            title="复制对话链接"
+            onClick={() =>
+              tryRun(async () => {
+                await call('copy', 'codex://threads/' + threadId)
+                toast('已复制原对话链接。')
+              })
+            }
+          >
+            <Copy size={15} />
+          </button>
+        )}
       </div>
       {error && (
         <p role="alert" className="notice warn">
@@ -112,7 +120,7 @@ export function Transcript({ task, attempt }: { task: Task; attempt?: Attempt })
               </summary>
               {t.prompt && <div className="user-bubble">{t.prompt}</div>}
               {t.reply ? <Reply text={t.reply} /> : <p className="muted">暂未读到最终回复。</p>}
-              {!t.completed && <small>本机未确认此轮完成，请在 Codex 核对。</small>}
+              {!t.completed && <small>本机未确认此轮完成，请在 {client} 核对。</small>}
             </details>
           ))}
         </>

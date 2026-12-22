@@ -243,6 +243,7 @@ export type PermissionRequest = {
 export type Approval = PermissionRequest & { token: string; taskId: string; seq: number }
 export type ApprovalAnswer = Pick<Approval, 'token' | 'taskId' | 'seq'> & { allow: boolean }
 export type State = ExtraState & {
+  follow?: Record<string, import('./follow').FollowRecord>
   collector?: import('./organize').CollectorState
   kits: import('./assets').RoleKit[]
   approvals: Approval[]
@@ -272,7 +273,11 @@ export type OpenTarget = {
   id?: string
   relative?: string
 }
-export type Commands = import('./station').ToolCommands &
+export type Commands = import('./upgrade').UpgradeCommands &
+  import('./follow').FollowCommands &
+  import('./health').HealthCommands &
+  import('./profile').ProfileCommands &
+  import('./station').ToolCommands &
   import('./coordination').RoomCommands &
   import('./journey').JourneyCommands &
   import('./organize').OrganizeCommands &
@@ -341,7 +346,10 @@ export type Commands = import('./station').ToolCommands &
     recheck: [{ id: string; approval?: string }, void]
     verify: [string, string]
     image: [{ id: string; seq: number }, string]
-    review: [{ id: string; accept: boolean; note: string; capture?: import('./organize').Brain | null }, void]
+    review: [
+      { id: string; accept: boolean; note: string; capture?: import('./organize').LessonMode | null },
+      void,
+    ]
     copy: [string, void]
   }
 export type Request = <K extends keyof Commands>(

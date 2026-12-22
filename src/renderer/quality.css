@@ -1,0 +1,137 @@
+.connection-summary,
+.connection-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 20px;
+}
+.connection-summary {
+  font-size: 13px;
+  color: var(--hint);
+  background: #fafbfe;
+}
+.connection-row {
+  display: grid;
+  grid-template-columns: minmax(135px, 1fr) minmax(180px, 1.55fr) minmax(170px, auto);
+  border-top: 1px solid var(--line);
+  padding-block: 18px;
+}
+.connection-row > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.connection-row small,
+.connection-row details {
+  display: block;
+  margin-top: 5px;
+  line-height: 1.55;
+}
+.connection-row summary {
+  font-size: 13px;
+  color: var(--hint);
+  cursor: pointer;
+}
+.connection-row summary:hover,
+.connection-row .health-change {
+  color: var(--primary-hi);
+}
+.connection-row .actions {
+  justify-content: flex-end;
+}
+.connection-row .bare {
+  display: inline-flex;
+  align-items: center;
+}
+.pref-tabs {
+  flex-wrap: wrap;
+}
+.nav-link .disclose {
+  margin-left: auto;
+}
+.shell.narrow .disclose {
+  display: none;
+}
+.shell .nav-shortcuts {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.follow-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  border-radius: 12px;
+  padding: 11px 16px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 13px;
+}
+.follow-panel.changed {
+  background: #fff8ec;
+  color: #853c0a;
+  border-color: #f1d8ad;
+}
+.follow-panel button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.follow-panel details {
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+.follow-panel details small,
+.follow-panel .follow-warning {
+  display: block;
+}
+.follow-panel summary {
+  cursor: pointer;
+}
+.follow-flag {
+  font-size: inherit;
+  color: var(--primary-hi);
+}
+.bank-launch {
+  margin-top: 16px;
+}
+.dialog-body .co-stack label.relay-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  cursor: pointer;
+}
+.relay-step:has(input:checked) {
+  border-color: #c9c4f7;
+  background: #f8f7ff;
+}
+.dialog-body .co-stack .relay-step input {
+  margin: 4px 0 0;
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+}
+.relay-step small {
+  display: block;
+  margin-top: 3px;
+  color: var(--hint);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1120px) {
+  .connection-row {
+    grid-template-columns: 1fr 1.35fr;
+  }
+  .connection-row .actions {
+    grid-column: 1/-1;
+    justify-content: flex-start;
+  }
+  .connection-row {
+    padding: 14px 18px;
+    gap: 8px;
+  }
+}

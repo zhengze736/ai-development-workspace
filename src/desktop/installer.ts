@@ -248,8 +248,8 @@ export class Installer {
       if (this.active !== item || !idle()) throw Error('工作台状态已变化，请重新核对。')
       await verifyInstaller(item.path, item.release)
       if (this.active !== item || !idle()) throw Error('工作台状态已变化，请重新核对。')
-      this.active = undefined
       await open(item.path)
+      this.active = undefined
       return target
     } finally {
       this.busy = false

@@ -1,4 +1,5 @@
 import { runAgyAcp } from './antigravity-acp'
+import { harnessEntry, supportsAgyStream } from './client-routing'
 import { AntigravityEvents, runAntigravity, type AgyTracking } from './antigravity'
 export { agyArgs } from './antigravity'
 import { existsSync, mkdtempSync, writeFileSync, readdirSync, statSync, unlinkSync, rmdirSync } from 'node:fs'
@@ -87,7 +88,7 @@ function pathEntries(file: string) {
     .slice(0, 130)
     .map((p) => join(p, file))
 }
-export function dshPath() {
+export function dshPath(registry = true) {
   const local = process.env.LOCALAPPDATA || ''
   const candidates = [
     ...pathEntries('dsh.exe'),
@@ -97,7 +98,7 @@ export function dshPath() {
     join(process.env.ProgramFiles || '', 'DeepSeek Harness/DeepSeek Harness.exe'),
   ]
   const found = first(candidates)
-  if (found || process.platform !== 'win32') return found
+  if (found || !registry || process.platform !== 'win32') return found
   for (const scope of ['HKCU', 'HKLM'])
     try {
       const items = execFileSync(
@@ -119,7 +120,7 @@ export function dshPath() {
     } catch {}
   return ''
 }
-function agyPath() {
+export function agyPath() {
   const root = join(process.env.APPDATA || '', 'app.codeg/acp-binaries/antigravity-acp')
   const choices = [
     ...pathEntries('agy.exe'),
@@ -142,11 +143,12 @@ export function dshCommand(
 ): Pick<ProcessSpec, 'file' | 'args' | 'desktopRuntime'> {
   const name = basename(path).toLowerCase()
   if (name === 'deepseek harness.exe') {
-    const entry = join(
-      dirname(path),
-      'resources/app.asar/dsh/node_modules/@deepseek-ai/dsh-desktop-host/lib/cli.js',
-    )
-    return { file: path, args: ['--expose-internals', entry, ...args], desktopRuntime: true }
+    const entry = harnessEntry(path)
+    return {
+      file: path,
+      args: [...(entry.internals ? ['--expose-internals'] : []), entry.path, ...args],
+      desktopRuntime: true,
+    }
   }
   return name === 'dsh.js' ? { file: node, args: [path, ...args] } : { file: path, args }
 }
@@ -245,7 +247,8 @@ export class Providers {
     const path = this.options[p] || (p === 'deepseek' ? dshPath() : agyPath())
     return path ? validateProviderPath(p, path) : ''
   }
-  async detect(p: Provider) {
+  async detect(p: Provider, changed = false) {
+    const previous = this.connections[p]
     if (!Object.hasOwn(providers, p)) throw Error('未知执行器。')
     if (p === 'codex') return this.state.codex
     const result = blank()
@@ -279,6 +282,10 @@ export class Providers {
         if (ver.code !== 0 || !result.version) throw Error('版本检测失败，请检查 CLI 路径。')
         result.info = '已检测程序，尚未发送真实请求'
         if (p === 'antigravity') {
+          const help = await this.base({ file: path, args: ['--help'], cwd: homedir(), timeout: 6000 }).catch(
+            () => null,
+          )
+          if (help?.code === 0) result.streamSupported = supportsAgyStream(help.out + ' ' + help.err)
           const acp = await this.base({
             file: path,
             args: ['acp', '--help'],
@@ -289,10 +296,26 @@ export class Providers {
           result.info = result.acp ? '已检测本机 CLI 和 ACP 开发接口' : '已检测本机 CLI，仅支持后台命令模式'
         }
         result.ready = true
+        if (p === 'antigravity' && !result.acp && result.streamSupported === false) {
+          result.ready = false
+          result.info = '当前 CLI 未提供安全的自动执行参数。可使用桌面草稿。'
+        }
       }
     } catch (e) {
       result.info = errorText(e)
       result.ready = false
+    }
+    if (
+      !changed &&
+      result.ready &&
+      previous.ready &&
+      previous.path === result.path &&
+      previous.version === result.version
+    ) {
+      if (previous.verifiedAt) result.verifiedAt = previous.verifiedAt
+      result.desktopAt = previous.desktopAt
+      result.desktopConnectedAt = previous.desktopConnectedAt
+      result.desktopIssue = previous.desktopIssue
     }
     this.connections[p] = result
     return result
@@ -343,6 +366,8 @@ export class Providers {
     onCodexRun?: (id: string) => void,
   ) {
     const engine = this.getEngine()
+    if (p === 'deepseek' && this.connections.deepseek.desktopOnly)
+      throw Error('当前仅能通过桌面扩展发送，请重新检测命令行。')
     if (p === 'local') {
       if (mode !== 'analyze') throw Error('本机模型接口仅支持文字分析，不写文件。')
       if (!o.localModel) throw Error('请在设置里选择本地模型。')
@@ -384,6 +409,8 @@ export class Providers {
           tracking,
         })
       }
+      if (this.connections.antigravity.streamSupported === false)
+        throw Error('新版反重力缺少安全流式命令参数，未发送。可使用桌面草稿。')
       return runAntigravity({
         file,
         mode,

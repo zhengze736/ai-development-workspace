@@ -201,6 +201,51 @@ test('路由只处理开头点名，引用冲突、无效姓名和空名单不�
   assert.deepEqual(routeTopic('问题', ['codex', 'codex']).dest, ['codex'])
   assert.deepEqual(routeTopic('追问', ['local'], 'codex', 'codex').dest, ['codex'])
 })
+test('一个客户端依次承担不同岗位，失败暂停，续接只处理未完成岗位', async (ctx) => {
+  const f = base(ctx)
+  let i = 0
+  f.mock(async (_name, prompt, cwd) => {
+    assert.notEqual(cwd, f.front.path)
+    i++
+    if (i === 2) throw Error('模拟设计端离线')
+    if (i > 1) assert.match(prompt, /目标完成/)
+    if (i === 4) assert.match(prompt, /蓝色列表/)
+    return i === 1 ? '目标完成' : i === 3 ? '蓝色列表' : '核对表格筛选'
+  })
+  const input = {
+    nonce: id(),
+    approved: true as const,
+    projectId: f.front.id,
+    text: '列出表格筛选验收步骤',
+    provider: 'codex' as const,
+    minutes: 2,
+    stages: (['product', 'ui', 'qa'] as const).map((role) => ({ role, assets: [] })),
+  }
+  await assert.rejects(f.room.relay({ ...input, stages: [input.stages[0], input.stages[0]] }), /不同岗位/)
+  const taskId = await f.room.relay(input)
+  await assert.rejects(f.room.relay(input), /已提交/)
+  const paused = await f.wait(taskId)
+  assert.equal(paused.status, 'blocked')
+  assert.equal(i, 2)
+  assert.equal(paused.room?.relay?.cursor, 1)
+  assert.equal(paused.room?.rounds[0].calls.at(-1)?.start, undefined)
+  const next = {
+    id: taskId,
+    nonce: id(),
+    retryConfirmed: true as const,
+    revision: paused.updated,
+    approved: true as const,
+  }
+  await assert.rejects(f.room.relay({ ...next, revision: 0 }), /接力状态有变化/)
+  assert.equal(await f.room.relay(next), taskId)
+  const done = await f.wait(taskId)
+  assert.equal(i, 4)
+  assert.equal(done.room?.relay?.completed.length, 3)
+  assert.equal(done.status, 'replied')
+  assert.ok(f.requests.every((v) => v.mode === 'analyze' && v.id === 'codex'))
+  await assert.rejects(f.room.relay({ ...next, nonce: id(), revision: done.updated }), /接力状态有变化/)
+  await assert.rejects(f.room.send(f.send(['codex'], { id: taskId })), /岗位接力/)
+})
 test('三人乱序、失败保留和身份错位，点名第四人其他零请求，恢复旧名单', async (ctx) => {
   const f = base(ctx)
   f.mock(async (p) => {

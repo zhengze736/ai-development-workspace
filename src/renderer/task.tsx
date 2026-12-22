@@ -2,9 +2,10 @@ import { lazy as lazyJourney } from 'react'
 const Coordination = lazyJourney(() => import('./coordination').then((m) => ({ default: m.Coordination })))
 const JourneyStatus = lazyJourney(() => import('./journey').then((m) => ({ default: m.JourneyStatus })))
 import { Transcript, PrepareReview, Reply } from './conversation'
+import { FollowPanel } from './follow-panel'
 import { lazy, Suspense } from 'react'
 const AcceptedOption = lazy(() => import('./organize').then((m) => ({ default: m.AcceptedOption })))
-import type { Brain } from '../shared/organize'
+import type { LessonMode } from '../shared/organize'
 import { TaskHandoff } from './handoff'
 import { WritePractice } from './asset-bank'
 import { DeleteTask, LegacyCodex, TrackButton } from './task-actions'
@@ -115,7 +116,7 @@ function CaptureExperience({ task }: { task: Task }) {
 }
 function Review({ task, accept }: { task: Task; accept: boolean }) {
   const { modal, refresh, toast, state } = useApp()
-  const [capture, chooseCapture] = useState<Brain | null>(
+  const [capture, chooseCapture] = useState<LessonMode | null>(
     state.collector?.policies.find((k) => k.projectId === task.project.id)?.provider || null,
   )
   const [flags, setFlags] = useState<boolean[]>(task.input.acceptance.map(() => false))
@@ -231,9 +232,10 @@ function History({ task, attempt: a, logs }: { task: Task; attempt: Attempt; log
       ) : (
         <>
           {a.reply ? <Reply text={a.reply} /> : !a.reason && <p>本轮未返回完整答复。</p>}
-          {a.conversation?.provider === 'codex' && a.conversation.id && !active(task.status) && (
-            <Transcript task={task} attempt={a} key={a.seq} />
-          )}
+          {a.conversation?.id &&
+            (a.conversation.provider === 'codex' ||
+              (a.conversation.provider === 'deepseek' && a.conversation.sent && a.conversation.workspace)) &&
+            !active(task.status) && <Transcript task={task} attempt={a} key={a.seq} />}
 
           <details className="log-details">
             <summary>执行记录 · {logs.length} 条</summary>
@@ -397,6 +399,7 @@ function TrackedTask({ task: t }: { task: Task }) {
         )}
       </Title>
       {!available && <div className="notice warn">请重新添加原项目目录，以便读取对话和复核文件。</div>}
+      {available && !active(t.status) && <FollowPanel task={t} />}
       <div className="task-layout">
         <section className="panel detail">
           <div className="detail-tabs">
@@ -797,6 +800,9 @@ export function TaskView() {
         </Suspense>
       )}
       {!settings && <div className="notice warn">项目已移除，重新添加原目录后可继续。</div>}
+      {settings && latest && !working && !plain && !!(conversation?.id || a.cliSession?.id) && (
+        <FollowPanel task={t} />
+      )}
       {approval && (
         <ToolApproval
           key={approval.token}

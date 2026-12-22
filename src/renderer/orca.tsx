@@ -194,6 +194,15 @@ export function OrcaPage() {
   useEffect(() => {
     void cache.refresh()
   }, [])
+  const [slow, showWait] = useState(false)
+  useEffect(() => {
+    if (!busy || stage !== 'link') {
+      showWait(false)
+      return
+    }
+    const timer = setTimeout(() => showWait(true), 5500)
+    return () => clearTimeout(timer)
+  }, [busy, stage])
   const stale = !!error || stage === 'link'
   return (
     <div className="bank">
@@ -218,7 +227,9 @@ export function OrcaPage() {
 
       {busy && !data && (
         <div className="panel padded" role="status">
-          正在连接本机 Orca，应用未启动时会自动打开。
+          {slow
+            ? '仍在等待 Orca 返回清单。可以先切换到其他页面，回来后查看结果。'
+            : '正在连接本机 Orca，应用未启动时会自动打开。'}
         </div>
       )}
       {error && !data && !busy && (

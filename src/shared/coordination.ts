@@ -54,7 +54,35 @@ export type Round = {
   destination: string
 }
 export type Decision = { id: string; action: 'adopt' | 'reject' | 'question'; note: string; time: number }
-export type Conference = { rounds: Round[]; decisions: Decision[]; budget: number; minutes: number }
+export const relayGoals = {
+  product: '明确目标、非目标和可测试的验收条件。标注未确认假设。',
+  ui: '交接布局、操作路径、空态与错误态。注明需要补充的设计文件。',
+  frontend: '按项目技术栈列出修改范围、可复用组件与界面验证。',
+  backend: '交接接口字段、错误处理、数据边界与测试方案。',
+  ue: '列出场景、交互事件、坐标与实机联调条件。不得声称已完成现场验证。',
+  qa: '输出可执行的验收步骤、预期结果与阻塞问题。不得声称测试已通过。',
+  ops: '列出本机交付、上线前人工检查和回退条件。不得实际部署或发布。',
+} as const
+export type RelayRole = keyof typeof relayGoals
+export type RelayStage = { role: RelayRole; assets: { id: string; digest: string }[] }
+export type RelayPlan = {
+  stages: RelayStage[]
+  provider: Provider
+  text: string
+  cursor: number
+  completed: string[]
+}
+export type RelayInput = (
+  | { projectId: string; text: string; provider: Provider; stages: RelayStage[]; minutes: number }
+  | { id: string; revision: number; retryConfirmed: true }
+) & { nonce: string; approved: true }
+export type Conference = {
+  rounds: Round[]
+  decisions: Decision[]
+  budget: number
+  minutes: number
+  relay?: RelayPlan
+}
 export type Invited = { provider: Provider; role: Role; materialIds: string[]; context: string }
 export type SendTopic = {
   id?: string
@@ -207,6 +235,7 @@ export type RoomSetup = {
   usages: { id: Provider; requests: number; reported: number; tokens: number; unknown: number }[]
 }
 export type RoomCommands = {
+  runRelay: [RelayInput, string]
   roomUsage: [{ projectId?: string; taskId?: string; role?: string; days?: number }, Answer[]]
   roomContext: [{ id: string; role: Role }, string]
   roomSetup: [string, RoomSetup]

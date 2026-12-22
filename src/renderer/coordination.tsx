@@ -40,6 +40,8 @@ import {
 import { DeleteTask } from './task-actions'
 import { RememberTask } from './memory'
 import { draftFor } from './settings'
+import { kitIds } from '../shared/assets'
+import { relayGoals, type RelayRole } from '../shared/coordination'
 import './coordination.css'
 
 const problem = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -465,6 +467,265 @@ export function LinkTeam({ p, onDone }: { p: Project; onDone?: () => void }) {
     </Dialog>
   )
 }
+function RelayDialog({ project, input }: { project: Project; input: Input }) {
+  const { state, go, modal, refresh } = useApp()
+  const { setup } = useSetup(project.id)
+  const [provider, pick] = useState<Provider>(input.provider || state.options.provider)
+  const [rolesOn, setRoles] = useState<RelayRole[]>(() => [
+    'product',
+    'ui',
+    ...(/接口|服务端|后端|api\b/i.test(input.request) ? ['backend' as const] : []),
+    ...(/蓝图|虚幻|场景|\bue5?\b/i.test(input.request) ? ['ue' as const] : []),
+    'qa',
+  ])
+  const [include, check] = useState(true)
+  const [sending, send] = useState(false)
+  const [error, fail] = useState('')
+  const nonce = useRef(crypto.randomUUID())
+  const capable = setup?.members.find((m) => m.id === provider && m.reply)
+  const slots = (Object.keys(relayGoals) as RelayRole[]).map((role) => {
+    const ids = kitIds(state, role)
+    const pool = state.resources.filter(
+      (r) =>
+        ids.includes(r.id) &&
+        r.enabled &&
+        (!r.role || r.role === role || r.role === 'common') &&
+        ['workflow', 'styles', 'components', 'practice'].includes(r.kind),
+    )
+    return { role, pool: include ? pool.slice(0, 4) : [], enabled: rolesOn.includes(role) }
+  })
+  async function start() {
+    if (sending || !capable) return
+    send(true)
+    fail('')
+    try {
+      const id = await call('runRelay', {
+        nonce: nonce.current,
+        projectId: project.id,
+        approved: true,
+        text: input.request,
+        provider,
+        minutes: Math.min(30, state.options.minutes),
+        stages: slots
+          .filter((x) => x.enabled)
+          .map((x) => ({ role: x.role, assets: x.pool.map((r) => ({ id: r.id, digest: r.digest })) })),
+      })
+      await refresh()
+      go({ screen: 'task', id })
+    } catch (e) {
+      fail(problem(e))
+    } finally {
+      send(false)
+    }
+  }
+  return (
+    <Dialog
+      title="岗位接力"
+      onClose={() => {
+        if (!sending) modal(null)
+      }}
+      footer={
+        <>
+          <button className="btn" disabled={sending} onClick={() => modal(null)}>
+            取消
+          </button>
+          <button
+            className="btn primary"
+            disabled={sending || rolesOn.length < 2 || !capable}
+            onClick={start}
+          >
+            {sending ? '提交中…' : '开始接力 · ' + rolesOn.length + ' 次请求'}
+          </button>
+        </>
+      }
+    >
+      <div className="co-stack">
+        <p>{input.request}</p>
+        <label className="field">
+          执行客户端
+          <select className="input" value={provider} onChange={(e) => pick(e.target.value as Provider)}>
+            {channels.map((p) => (
+              <option key={p} value={p}>
+                {mentions[p]}
+                {setup && !setup.members.some((m) => m.id === p && m.reply) ? '（待验证）' : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+        {!capable && setup && <small>请在「AI 与设置」验证答复通道，或选择其他客户端。</small>}
+        <label className="plan-choice">
+          <input type="checkbox" checked={include} onChange={(e) => check(e.target.checked)} />
+          带入各岗位已启用的常用资料摘要
+        </label>
+        {slots.map(({ role, pool, enabled }) => (
+          <label className="relay-step" key={role}>
+            <input
+              type="checkbox"
+              checked={enabled}
+              onChange={(e) =>
+                setRoles((old) => (e.target.checked ? [...old, role] : old.filter((r) => r !== role)))
+              }
+            />
+            <span>
+              <b>{roles[role]}</b>
+              <small>{relayGoals[role]}</small>
+              {enabled && include && (
+                <small>
+                  {pool.length ? pool.map((x) => x.name + ' ' + x.version).join('、') : '未选用资料'}
+                </small>
+              )}
+            </span>
+          </label>
+        ))}
+        <small>
+          按上方顺序交接。只发送需求、技术栈、已选摘要和上游意见，遇到失败即停。回复是供核对的建议，不会自动改代码或上线。
+        </small>
+        {error && (
+          <p className="notice warn" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+    </Dialog>
+  )
+}
+
+function RelayProgress({ task: t }: { task: Task }) {
+  const { state, ask, refresh, updateDraft, go } = useApp()
+  const thread = t.room!,
+    relay = thread.relay!
+  const calls = thread.rounds.flatMap((x) => x.calls)
+  const count = relay.stages.length - relay.cursor
+  const used = calls.filter((x) => x.start).length
+  const done = count === 0
+  const role =
+    relay.stages.find((x) => x.role === 'frontend' || x.role === 'backend' || x.role === 'ue')?.role ||
+    'frontend'
+  const [editing, setEditing] = useState(false)
+  const [message, compose] = useState('')
+  const write = () => {
+    const input = draftFor(state, t.project)
+    const ai = relay.provider === 'local' ? 'codex' : relay.provider
+    updateDraft({
+      ...input,
+      provider: ai,
+      discussionId: t.id,
+      mode: 'develop',
+      role,
+      resourceIds: kitIds(state, role),
+      destination: ai === 'antigravity' ? state.options.antigravityDestination : state.options.destination,
+      plain: false,
+      request: message,
+      acceptance: [relay.text.slice(0, 700)],
+    })
+    go({ screen: 'home', focus: true })
+  }
+  const proposal = () => {
+    const output = relay.completed.flatMap((id) => {
+      const c = calls.find((x) => x.id === id)
+      const d = thread.decisions.find((x) => x.id === id)
+      return c && (!d || d.action === 'adopt')
+        ? [roles[c.role] + '建议\n' + (d?.note || c.text).slice(0, 1350)]
+        : []
+    })
+    compose(
+      [relay.text, '以下是待核实的岗位建议，请结合原工程确认，不扩大执行权限。', ...output]
+        .join('\n\n')
+        .slice(0, 10900),
+    )
+    setEditing(true)
+  }
+  return (
+    <section className="co-panel co-stack">
+      <div className="co-flex">
+        <b>
+          岗位接力 · 已完成 {relay.cursor}/{relay.stages.length}
+        </b>
+        <span className="spacer" />
+        {!active(t.status) &&
+          (done ? (
+            <button className="btn primary" onClick={proposal}>
+              核对开发草稿
+            </button>
+          ) : (
+            <button
+              className="btn primary"
+              disabled={used + count > thread.budget}
+              onClick={() =>
+                ask({
+                  title: '从' + roles[relay.stages[relay.cursor].role] + '继续？',
+                  body: <p>请先核对原客户端已停止。按原计划最多请求 {count} 次，已完成的岗位不会重跑。</p>,
+                  confirm: '确认继续接力',
+                  accept: async () => {
+                    await call('runRelay', {
+                      approved: true,
+                      nonce: crypto.randomUUID(),
+                      id: t.id,
+                      revision: t.updated,
+                      retryConfirmed: true,
+                    })
+                    await refresh()
+                  },
+                })
+              }
+            >
+              继续未完成岗位
+            </button>
+          ))}
+      </div>
+      <div className="co-flex">
+        {relay.stages.map((s, i) => (
+          <span
+            className={'tag ' + (i < relay.cursor ? 's-accepted' : i === relay.cursor ? 's-review' : '')}
+            key={s.role}
+          >
+            {i + 1} · {roles[s.role]}{' '}
+            {i < relay.cursor
+              ? '已交接'
+              : i === relay.cursor
+                ? active(t.status)
+                  ? '处理中'
+                  : '待核对'
+                : '等待'}
+          </span>
+        ))}
+      </div>
+      {!active(t.status) && !done && (
+        <small>
+          {used + count > thread.budget
+            ? '已到本次请求上限，请核对已完成的答复。'
+            : t.attempts.at(-1)?.reason || '请先核对原执行状态。'}
+        </small>
+      )}
+      {editing && (
+        <>
+          <label>
+            开发草稿
+            <textarea
+              aria-label="开发草稿"
+              className="input"
+              rows={7}
+              maxLength={11000}
+              value={message}
+              onChange={(e) => compose(e.target.value)}
+            />
+          </label>
+          <div className="actions wrap">
+            <small>仅替换工作台输入框内容。验收条件及实际发送需另行确认。</small>
+            <span className="spacer" />
+            <button className="bare" onClick={() => setEditing(false)}>
+              取消
+            </button>
+            <button className="btn primary" disabled={!message.trim()} onClick={write}>
+              带回工作台
+            </button>
+          </div>
+        </>
+      )}
+    </section>
+  )
+}
+
 export function CrewEntry({ project, input }: { project: Project; input: Input }) {
   const { modal, tryRun, toast } = useApp()
   const [busy, set] = useState(false)
@@ -496,6 +757,18 @@ export function CrewEntry({ project, input }: { project: Project; input: Input }
         <UsersRound size={15} />
         多人讨论
       </button>
+      {!input.plain && (
+        <button
+          className="bare accent"
+          onClick={() => {
+            if (!input.request.trim()) return toast('请先写下需求。', true)
+            modal(<RelayDialog project={project} input={input} />)
+          }}
+        >
+          <ArrowRight size={15} />
+          岗位接力
+        </button>
+      )}
       {!input.plain && input.mode === 'develop' && (
         <button disabled={busy} className="bare accent" onClick={begin}>
           <Layers size={15} />
@@ -845,19 +1118,21 @@ function AnswerRow({
         )}
         {!readOnly && !working && a.state === 'done' && (
           <>
-            <button
-              className="bare accent"
-              onClick={() => modal(<TopicDialog task={t} project={t.project} referral={a} />)}
-            >
-              <MessageSquareReply size={14} />
-              追问
-            </button>
+            {!t.room?.relay && (
+              <button
+                className="bare accent"
+                onClick={() => modal(<TopicDialog task={t} project={t.project} referral={a} />)}
+              >
+                <MessageSquareReply size={14} />
+                追问
+              </button>
+            )}
             <button className="bare" onClick={() => expand(!show)}>
               记录决定
             </button>
           </>
         )}
-        {!readOnly && !working && ['failed', 'cancelled', 'unknown'].includes(a.state) && (
+        {!t.room?.relay && !readOnly && !working && ['failed', 'cancelled', 'unknown'].includes(a.state) && (
           <button
             className="bare"
             onClick={() => modal(<TopicDialog task={t} project={t.project} retry={a} />)}
@@ -962,17 +1237,22 @@ function Discussion({ task: t }: { task: Task }) {
         <button className="btn" onClick={() => modal(<Quota />)}>
           用量
         </button>
-        <button className="btn" disabled={!adopted.length || active(t.status)} onClick={plan}>
-          采纳项转计划
-        </button>
-        <button
-          className="btn primary"
-          disabled={active(t.status) || t.status === 'interrupted'}
-          onClick={() => modal(<TopicDialog project={t.project} task={t} />)}
-        >
-          继续讨论
-        </button>
+        {!thread.relay && (
+          <>
+            <button className="btn" disabled={!adopted.length || active(t.status)} onClick={plan}>
+              采纳项转计划
+            </button>
+            <button
+              className="btn primary"
+              disabled={active(t.status) || t.status === 'interrupted'}
+              onClick={() => modal(<TopicDialog project={t.project} task={t} />)}
+            >
+              继续讨论
+            </button>
+          </>
+        )}
       </div>
+      {thread.relay && <RelayProgress task={t} />}
       {[...thread.rounds].reverse().map((round) => (
         <section className="co-panel" key={round.id}>
           <small>

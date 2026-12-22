@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { UpgradeCommands } from '../shared/upgrade'
 import { ArrowUpRight, RefreshCw, ShieldCheck } from 'lucide-react'
 import { product, type Update, type Candidate } from '../shared/release'
 import { call, Dialog, useApp, CheckBox } from './ui'
@@ -38,7 +39,9 @@ export function UpdateButton({ compact = false }: { compact?: boolean }) {
   )
 }
 function Updates() {
-  const { modal, state, ask, draft } = useApp()
+  const { modal, state, ask, draft, tryRun, toast } = useApp()
+  const [details, detail] = useState<UpgradeCommands['installRecord'][1]>()
+  const reg = details?.registration
   const [auto, enable] = useState(false)
   const [candidate, ready] = useState<Candidate>()
   const [trusted, trust] = useState(false)
@@ -50,6 +53,9 @@ function Updates() {
   const [error, fail] = useState('')
   const [notice, show] = useState('')
   useEffect(() => {
+    void call('installRecord')
+      .then(detail)
+      .catch(() => detail(undefined))
     void call('releaseState')
       .then((s) => {
         enable(s.checkAtLaunch)
@@ -133,6 +139,52 @@ function Updates() {
       <div className="confirm-card">
         <b>{product}</b>
         <small>本机版本 v{state.version} · Windows x64</small>
+        {details?.history?.result === 'incomplete' && (
+          <p className="notice warn">
+            未完成升级到 v{details.history.expected}，请核对上次安装或重新选择更新包。
+          </p>
+        )}
+        {details?.history?.result === 'upgraded' && (
+          <small>上次从 v{details.history.from} 升级，数据库已通过启动检查。</small>
+        )}
+        {reg?.state === 'current' && <small>Windows 安装登记与程序一致</small>}
+        {reg?.state === 'different' && (
+          <div className="notice warn">
+            <p>
+              Windows 安装列表为 v{reg.version}，实际运行 v{state.version}。
+            </p>
+            <button
+              disabled={busy}
+              className="btn"
+              onClick={() =>
+                ask({
+                  title: '校准 Windows 版本登记？',
+                  body: (
+                    <p>
+                      只校准当前发行版的显示名称与版本，不会重装或更改工作数据。
+                      {reg.machine ? '全机登记需由你确认 Windows 管理员提示。' : ''}
+                    </p>
+                  ),
+                  confirm: '校准版本登记',
+                  accept: async () => {
+                    await call('repairRegistration', { approved: true, observed: reg.version! })
+                    toast('已核对 Windows 版本登记。')
+                  },
+                })
+              }
+            >
+              校准版本登记
+            </button>
+          </div>
+        )}
+        {reg?.state === 'multiple' && <small>检测到多个安装登记，请先核对实际安装位置。</small>}
+        <button
+          className="bare accent"
+          disabled={busy}
+          onClick={() => tryRun(() => call('openProfile', 'backups'))}
+        >
+          查看升级备份
+        </button>
       </div>
       <div className="flex wrap">
         <button disabled={busy} className="btn" onClick={() => run('local')}>

@@ -27,7 +27,7 @@ const array = (d: Data, k: string) => {
   if (!Array.isArray(x)) throw Error('Orca 列表格式发生变化，请检查本机版本。')
   return x.filter(object)
 }
-function locate() {
+export function locateOrca() {
   const bins = [
     process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, 'Programs'),
     process.env.ProgramFiles,
@@ -185,13 +185,46 @@ export class OrcaBridge {
     }
     return value.result
   }
+  async inspect(): Promise<
+    Pick<import('../shared/health').HealthItem, 'level' | 'title' | 'detail' | 'version'>
+  > {
+    const file = this.configuredBin ?? locateOrca()
+    if (!file) return { level: 'missing', title: '未找到程序', detail: '请从公司渠道安装并登录。' }
+    const probe = new OrcaBridge(file, this.run, this.launch)
+    probe.bin = file
+    try {
+      const status = await probe.read(['status'], false, 7000)
+      if (!object(status.app) || typeof status.app.running !== 'boolean')
+        throw Error('无法确认 Orca 状态，请检查版本。')
+      const version = clean(status.app.version, 60)
+      if (
+        status.app.restarting ||
+        (status.app.running && object(status.runtime) && status.runtime.reachable === false)
+      )
+        return { level: 'partial', title: '正在启动', detail: '请稍后再检查。', version }
+      if (!status.app.running)
+        return { level: 'offline', title: '尚未启动', detail: '点重新连接会唤起本机 Orca。', version }
+      return {
+        level: object(status.runtime) && status.runtime.reachable === true ? 'ok' : 'partial',
+        title: '程序已运行',
+        detail: '在 Orca 协作中读取项目清单。',
+        version,
+      }
+    } catch (e) {
+      return {
+        level: 'offline',
+        title: '未能连接',
+        detail: e instanceof Error && e.message.startsWith('Orca ') ? e.message : '请核对权限和客户端版本。',
+      }
+    }
+  }
   async list() {
     const index = await this.workspaces()
     return this.tasks(index.at)
   }
   workspaces(options: { connect?: boolean; force?: boolean } = {}) {
     if (!this.pending) {
-      const executable = this.configuredBin ?? locate()
+      const executable = this.configuredBin ?? locateOrca()
       if (!options.force && this.latest && executable === this.bin && Date.now() - this.latest.at < 90000)
         return Promise.resolve(this.latest)
       this.bin = executable

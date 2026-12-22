@@ -170,6 +170,14 @@ export class Runner {
   state(version: string): State {
     return {
       approvals: this.approvals.list(),
+      follow: Object.fromEntries(
+        this.db.db
+          .prepare(
+            "SELECT id,body FROM items WHERE category='follow' AND id NOT IN (SELECT id FROM items WHERE category='trash')",
+          )
+          .all()
+          .map((r) => [r.id, JSON.parse(String(r.body))]),
+      ),
       kits: this.db.list<import('../shared/assets').RoleKit>('roleKit'),
       intelligence: this.knowledge.state(),
       home: this.lib.home,

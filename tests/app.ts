@@ -11,7 +11,7 @@ export const profile = (prefix = 'test') => {
   writeFileSync(join(dir, 'TEST_PROFILE'), 'Isolated local test data')
   return dir
 }
-export async function openApp(dir: string, axe = false) {
+export async function openApp(dir: string, axe = false, simple = false) {
   const executablePath = process.env.ADW_EXE
   const env = { ...process.env, ADW_TEST_PROFILE: dir }
   const app = await electron.launch({
@@ -93,6 +93,9 @@ export async function openApp(dir: string, axe = false) {
     }
     await win.getByRole('heading', { name: '工作台', exact: true }).waitFor()
     await win.waitForFunction(() => !document.querySelector('.connection')?.textContent?.includes('检测中'))
+    // Existing route tests exercise the expanded navigation. The first-run suite uses the default view.
+    const more = button('展开更多功能')
+    if (!simple && (await more.isVisible())) await more.click()
     assert.equal(
       await win.evaluate(() => typeof (window as unknown as { require?: unknown }).require),
       'undefined',

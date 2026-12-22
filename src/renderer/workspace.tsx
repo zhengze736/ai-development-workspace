@@ -70,6 +70,8 @@ import {
   Dialog,
 } from './ui'
 
+import { FollowLabel } from './follow-panel'
+import { Activity } from 'lucide-react'
 export function TaskRows({ items }: { items: Summary[] }) {
   const { go, state } = useApp()
   return (
@@ -101,6 +103,7 @@ export function TaskRows({ items }: { items: Summary[] }) {
               <small>
                 {t.project} · {t.deletedAt ? '删除于 ' + stamp(t.deletedAt, true) : stamp(t.updated, true)}
                 {t.tracked ? ' · 已关联' : t.checks ? ' · ' + t.passed + '/' + t.checks + ' 检查' : ''}
+                <FollowLabel task={t} />
               </small>
             </span>
             {state.approvals.some((p) => p.taskId === t.id) ? (
@@ -900,7 +903,7 @@ function Composer() {
     </div>
   )
 }
-export function Home() {
+export function Home({ simple = false }: { simple?: boolean }) {
   const { state, go, add } = useApp()
   const first = !state.projects.length
   const recent = state.tasks.slice(0, 5)
@@ -909,12 +912,21 @@ export function Home() {
   const focus = approval || todo[0] || state.tasks.find((t) => active(t.status))
   return (
     <>
-      <Title text="工作台" description="选用团队经验和组件，交给本地 AI 开发，按实际结果验收">
-        <ClientButton />
-        <JourneyBoundary fallback={null}>
-          <ToolAccess />
-        </JourneyBoundary>
-        <LinkCodex />
+      <Title text="工作台">
+        {simple ? (
+          <button className="btn" onClick={() => go({ screen: 'settings', id: 'health' })}>
+            <Activity size={16} />
+            连接检查
+          </button>
+        ) : (
+          <>
+            <ClientButton />
+            <JourneyBoundary fallback={null}>
+              <ToolAccess />
+            </JourneyBoundary>
+            <LinkCodex />
+          </>
+        )}
         <AddProjectButton />
       </Title>
       {focus && (
@@ -936,6 +948,7 @@ export function Home() {
           <ChevronRight size={16} />
         </button>
       )}
+      <Composer />
       <div className="bank-launch">
         <button onClick={() => go({ screen: 'assets' })}>
           <BookOpen size={17} />
@@ -960,7 +973,6 @@ export function Home() {
           <ChevronRight size={15} />
         </button>
       </div>
-      <Composer />
       <div className="home-grid">
         <Section
           title="最近任务"

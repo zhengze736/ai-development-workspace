@@ -51,6 +51,8 @@ export type Knowledge = {
 }
 export type Connection = {
   acp?: boolean
+  streamSupported?: boolean
+  desktopOnly?: boolean
   path: string
   version: string
   ready: boolean

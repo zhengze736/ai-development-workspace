@@ -1,4 +1,5 @@
-import { appVersion } from '../shared/release'
+import { initializeCodex, UnsupportedHello } from './protocol'
+import { tmpdir } from 'node:os'
 import { spawn } from 'node:child_process'
 import { isAbsolute, relative } from 'node:path'
 import type { CodexEntry, CodexHistory, CodexTurn, EngineInfo } from '../shared/model'
@@ -76,21 +77,16 @@ async function withReader<T>(engine: EngineInfo, cwd: string, use: (read: Read) 
       if (stopped || !child.stdin.writable) return reject(Error(offline))
       fail = reject
       callback = (msg) => {
-        if (msg.error?.code === -32601) reject(unsupported)
+        if (method === 'initialize' && msg.error?.code === -32602)
+          reject(new UnsupportedHello('Codex 初始化参数不受支持。'))
+        else if (msg.error?.code === -32601) reject(unsupported)
         else if (msg.error || !msg.result) reject(Error(offline))
         else resolve(msg.result as R)
       }
       child.stdin.write(JSON.stringify({ id: ++next, method, params }) + '\n')
     })
   try {
-    await read('initialize', {
-      clientInfo: {
-        name: 'ai_development_workspace',
-        title: 'AI Development Workspace',
-        version: appVersion,
-      },
-      capabilities: { experimentalApi: true },
-    })
+    await initializeCodex((params) => read('initialize', params))
     child.stdin.write('{"method":"initialized","params":{}}\n')
     return await use(read)
   } finally {
@@ -103,6 +99,9 @@ async function withReader<T>(engine: EngineInfo, cwd: string, use: (read: Read) 
   }
 }
 
+export async function probeCodexServer(engine: EngineInfo) {
+  return withReader(engine, tmpdir(), async () => true)
+}
 export function parseThread(text: string) {
   if (typeof text !== 'string') throw Error('请填写 Codex 会话编号或链接。')
   return sessionId('codex', text.trim().replace(/^codex:\/\/threads\//i, '')).toLowerCase()

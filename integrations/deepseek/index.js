@@ -98,7 +98,7 @@ function navigator(ctx) {
 function validate(data) {
   if (
     !data ||
-    !['open', 'start', 'resume'].includes(data.action) ||
+    !['open', 'start', 'resume', 'history'].includes(data.action) ||
     (data.action !== 'start' && !validId(data.session)) ||
     (data.action === 'start' && data.session !== undefined) ||
     typeof data.cwd !== 'string' ||
@@ -110,11 +110,102 @@ function validate(data) {
     fail('请检查 DeepSeek 的项目目录与会话编号。')
   if (
     data.action !== 'open' &&
+    data.action !== 'history' &&
     (!['analyze', 'develop'].includes(data.mode) || !data.message?.trim() || data.message.length > 180000)
   )
     fail('请检查消息内容与权限。')
   return realpathSync.native(data.cwd)
 }
+// The only inputs are a workspace and an exact session previously returned by Harness.
+// Keep no transcript on disk. Never activate an agent or request a prompt just to read a page.
+export async function visibleHistory(ctx, data) {
+  if (
+    data.message !== undefined ||
+    data.deliveryId !== undefined ||
+    typeof data.workspace !== 'string' ||
+    !data.workspace ||
+    data.workspace.length > 150
+  )
+    fail('无效的只读会话请求。')
+  const cwd = validate(data)
+  const workspace = ctx.workspaceRegistry.get(data.workspace)
+  if (
+    !workspace ||
+    workspace.id !== data.workspace ||
+    relative(cwd, realpathSync.native(workspace.path)) !== '' ||
+    !workspace.sessionIds.includes(data.session)
+  )
+    fail('会话不属于当前工程，未读取消息。')
+  const live = ctx.agents.get(data.session)
+  if (
+    live &&
+    (!live.session.header.cwd || relative(cwd, realpathSync.native(live.session.header.cwd)) !== '')
+  )
+    fail('会话目录已变化。')
+  if (typeof ctx.sessionController.events !== 'function')
+    fail('当前 DeepSeek 版本不支持查看对话，请到原应用核对。')
+  const result = await ctx.sessionController.events(
+    { address: { kind: 'session', sessionId: data.session }, maxMessages: 24 },
+    globalThis.AbortSignal.timeout(5500),
+  )
+  if (!Array.isArray(result?.records)) fail('无法读取 DeepSeek 的可见对话。')
+  const current = ctx.workspaceRegistry.get(data.workspace)
+  if (
+    !current ||
+    relative(cwd, realpathSync.native(current.path)) !== '' ||
+    !current.sessionIds.includes(data.session)
+  )
+    fail('会话归属已变化。')
+  const turns = []
+  const text = (v) =>
+    typeof v === 'string'
+      ? v
+      : Array.isArray(v)
+        ? v
+            .filter((p) => p?.type === 'text' && typeof p.text === 'string')
+            .map((p) => p.text)
+            .join('\n')
+        : ''
+  let active
+  for (const row of result.records) {
+    const e = row?.event
+    if (!e || !Number.isSafeInteger(e.seq)) continue
+    const d = e.data
+    if (e.type === 'turn/start') active = undefined
+    if (e.type === 'user/message') {
+      // Context, catalog and tool events share the same turn as the user's message.
+      if (e.surfaceOp !== 'append' || d?.source?.kind !== 'user') continue
+      const prompt = text(d?.message?.content ?? d?.content)
+        .split('—— 工作台所选项目与执行范围 ——')[0]
+        .trim()
+      const ref = d.source.rpcId
+      active = {
+        id: typeof ref === 'string' && /^[a-zA-Z0-9_:-]{1,128}$/.test(ref) ? ref : 'event-' + e.seq,
+        prompt: prompt.slice(0, 3200),
+        reply: '',
+        completed: false,
+        time:
+          typeof e.time === 'number' ? e.time : typeof e.time === 'string' ? Date.parse(e.time) : undefined,
+      }
+      turns.push(active)
+    } else if (e.type === 'assistant/message' && active && e.surfaceOp === 'append') {
+      const reply = text(d?.message?.content)
+      if (reply.trim()) active.reply = reply.slice(-12000)
+    } else if (e.type === 'turn/end' && active) {
+      active.completed = d?.reason?.kind === 'completed'
+      active = undefined
+    }
+  }
+  // Tool events, hidden instructions, files and private reasoning never leave Harness.
+  return {
+    type: 'history',
+    id: data.session,
+    workspace: data.workspace,
+    turns: turns.slice(-8).reverse(),
+    more: !!result.hasMore || turns.length > 8,
+  }
+}
+
 async function run(ctx, nav, data, send, signal, submitting) {
   const cwd = validate(data)
   const workspace =
@@ -245,7 +336,7 @@ export function apply(ctx) {
         if (!entry.submitted || !entry.key) entry.controller.abort()
         else entry.grace = setTimeout(() => entry.controller.abort(), 15000)
       })
-      send({ challenge, proof: proof(secret, 'dsh:' + challenge), reconnect: 1 })
+      send({ challenge, proof: proof(secret, 'dsh:' + challenge), reconnect: 1, history: 1 })
       socket.setTimeout(6500, () => socket.destroy())
       const input = createInterface({ input: socket })
       input.on('error', () => socket.destroy())
@@ -275,6 +366,11 @@ export function apply(ctx) {
           socket.setTimeout(0)
           const key = data.deliveryId
           if (key !== undefined && !operationId(key)) return socket.destroy()
+          if (data.action === 'history') {
+            send(await visibleHistory(ctx, data))
+            end()
+            return
+          }
           if (data.action === 'watch') {
             const current = key && requests.get(key)
             if (

@@ -10,6 +10,7 @@ import {
   brains,
   reviewSource,
   type Brain,
+  type LessonMode,
   type Material,
   type Lesson,
 } from '../shared/organize'
@@ -47,8 +48,8 @@ export function AcceptedOption({
   change,
 }: {
   task: Task
-  value: Brain | null
-  change: (v: Brain | null) => void
+  value: LessonMode | null
+  change: (v: LessonMode | null) => void
 }) {
   const { state } = useApp()
   const previous = state.collector?.policies.find((p) => p.projectId === task.project.id)?.provider
@@ -65,9 +66,24 @@ export function AcceptedOption({
       </label>
       {value && (
         <>
-          <BrainPicker value={value} onChange={change} />
+          <select
+            className="input"
+            aria-label="整理模型"
+            value={value}
+            onChange={(e) => change(e.target.value as LessonMode)}
+          >
+            {brains.map((p) => (
+              <option key={p} value={p}>
+                {providers[p]}
+              </option>
+            ))}
+            <option value="offline">只在本机提炼 · 不调用模型</option>
+          </select>
           <small>
-            每次验收后将标题、核验说明、条件和通过的检查名称交给所选模型，结果待你确认。不要填写私密内容。可在研发资产库关闭。
+            {value === 'offline'
+              ? '从验收记录生成本机草稿，确认后才加入研发资产。'
+              : '只把标题、验收说明、条件和通过的检查名称交给所选模型。失败时尝试本机提炼，结果待确认。'}{' '}
+            可在研发资产库关闭。
           </small>
         </>
       )}
@@ -105,7 +121,9 @@ export function QuickCollect({ text = '', source, initialRole, origin, lesson, t
     initialRole || source?.role || task?.input.role || draft.role || state.options.role,
   )
   const [engine, choose] = useState<Brain>(
-    lesson?.provider || brains.find((x) => x === state.options.provider) || 'codex',
+    (lesson?.provider !== 'offline' && lesson?.provider) ||
+      brains.find((x) => x === state.options.provider) ||
+      'codex',
   )
   const [error, fail] = useState(''),
     [working, wait] = useState(''),
@@ -667,7 +685,13 @@ export function Inbox() {
         return (
           <div className="exp-title" key={i.taskId}>
             <span>
-              {task?.title} · {providers[i.provider]}
+              {task?.title} ·{' '}
+              {i.provider === 'offline'
+                ? '本机提炼'
+                : i.offline
+                  ? 'AI 未完成 · 本机草稿'
+                  : providers[i.provider]}
+              {i.copies ? ' · ' + i.copies + ' 条相同经验，一起处理' : ''}
             </span>
             <div className="actions">
               <button
@@ -701,7 +725,8 @@ export function Inbox() {
       {policies.map((p) => (
         <div className="exp-title" key={p.projectId}>
           <button className="bare" onClick={() => go({ screen: 'project', id: p.projectId })}>
-            {state.projects.find((t) => t.id === p.projectId)?.name} · {providers[p.provider]}
+            {state.projects.find((t) => t.id === p.projectId)?.name} ·{' '}
+            {p.provider === 'offline' ? '本机提炼' : providers[p.provider]}
           </button>
           <button
             className="bare"

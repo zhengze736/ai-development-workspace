@@ -1,4 +1,6 @@
 import { markReturned } from './asset-receipts'
+import { projectEvidence } from './project-evidence'
+import { clientDatabase } from './profile-location'
 import { currentKit, readCard } from './assets'
 import { verifyOrca } from './orca'
 import { recommend, widgetModules } from '../shared/assets'
@@ -25,7 +27,7 @@ import type { Grant } from '../shared/client'
 const [, , role, action, ...params] = process.argv
 const roleKey = role as Role
 const stateDir = join(__dirname, '..')
-const dbFile = join(stateDir, 'workspace.sqlite')
+const dbFile = clientDatabase(stateDir)
 const projectPath = () => localFolder(process.cwd())
 const explicit = action === 'mcp' || action === 'orca' ? params[0] : undefined
 const projectKey = () =>
@@ -171,7 +173,14 @@ async function access(name: string, args: Record<string, unknown>) {
         )
         return results
       }
-      const ranked = recommend(selected, roleKey, query, currentKit(db, roleKey, selected))
+      const ranked = recommend(
+        selected,
+        roleKey,
+        query,
+        currentKit(db, roleKey, selected),
+        selected.map((x) => x.id),
+        { stack: p.stack, history: projectEvidence(db, projectId, selected) },
+      )
       const matches = ranked
         .map((hit) => {
           const r = resource(hit.id)
