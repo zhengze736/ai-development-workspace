@@ -2,19 +2,21 @@ import { openApp, profile } from './app'
 import { writeFileSync, mkdirSync, existsSync, readFileSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import assert from 'node:assert/strict'
-import { appVersion } from '../src/shared/release'
+import { appVersion, product } from '../src/shared/release'
 import { active, type Task } from '../src/shared/model'
 import { Store } from '../src/desktop/store'
 const dir = profile('verify')
 const project = join(dir, '旧版工程')
+const installerDirectoryExe = (version: string) =>
+  resolve('delivery', version, 'win-unpacked', product + '.exe')
 const previousVersion =
   process.env.ADW_PREVIOUS_VERSION ||
-  ['0.10.0', '0.9.0', '0.8.0', '0.7.0', '0.6.0', '0.5.0'].find((v) =>
-    existsSync('delivery/' + v + '/win-unpacked/AI Development Workspace.exe'),
+  ['0.11.0', '0.10.0', '0.9.0', '0.8.0', '0.7.0', '0.6.0', '0.5.0'].find((v) =>
+    existsSync(installerDirectoryExe(v)),
   ) ||
   '0.7.0'
-assert.match(previousVersion, /^0\.(?:[5-9]|10)\.0$/)
-const previous = resolve('delivery/' + previousVersion + '/win-unpacked/AI Development Workspace.exe')
+assert.match(previousVersion, /^0\.(?:[5-9]|10|11)\.0$/)
+const previous = installerDirectoryExe(previousVersion)
 const current = process.env.ADW_EXE
 const config = join(dir, 'state/workspace.sqlite')
 mkdirSync(project)

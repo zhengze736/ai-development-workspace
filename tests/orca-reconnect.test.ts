@@ -4,10 +4,13 @@ import { OrcaBridge } from '../src/desktop/orca'
 import type { Execute } from '../src/desktop/processes'
 import type { OrcaView } from '../src/shared/orca'
 import { orcaCache } from '../src/renderer/orca-cache'
-function setup(states: ('stopped' | 'running' | 'restarting' | 'denied' | 'malformed')[]) {
+function setup(
+  states: ('stopped' | 'running' | 'restarting' | 'denied' | 'malformed' | 'timeout' | 'unavailable')[],
+) {
+  const budgets: number[] = []
   const commands: string[] = []
   let launches = 0
-  const run: Execute = async ({ args }) => {
+  const run: Execute = async ({ args, timeout }) => {
     const [command] = args
     commands.push(command)
     assert.deepEqual(args.slice(-3), ['--environment', 'local', '--json'])
@@ -19,6 +22,9 @@ function setup(states: ('stopped' | 'running' | 'restarting' | 'denied' | 'malfo
     })
     if (command === 'status') {
       const state = states.length > 1 ? states.shift() : states[0]
+      budgets.push(timeout || 0)
+      if (state === 'timeout') return { code: null, timeout: true, err: '', out: '' }
+      if (state === 'unavailable') return { code: 1, timeout: false, err: 'runtime_unavailable', out: '' }
       if (state === 'denied')
         return {
           out: JSON.stringify({ ok: false, error: { code: 'runtime_access_denied' } }),
@@ -38,7 +44,7 @@ function setup(states: ('stopped' | 'running' | 'restarting' | 'denied' | 'malfo
     assert.equal(file, 'local-only')
     launches++
   })
-  return { bridge, commands, launches: () => launches }
+  return { bridge, commands, budgets, launches: () => launches }
 }
 test('打开 Orca 功能时仅在确认未运行后启动一次，反复进入复用本机清单', async () => {
   const x = setup(['stopped', 'restarting', 'running'])
@@ -72,6 +78,26 @@ test('没有安装、访问被拒或状态异常时不启动 Orca，不配对远
   const restart = setup(['restarting', 'running'])
   await restart.bridge.workspaces({ connect: true })
   assert.equal(restart.launches(), 0)
+})
+test('首次探测连续超时后可自动恢复，只在确认未运行时启动一次，等待中不重复启动', async () => {
+  const x = setup(['timeout', 'timeout', 'stopped', 'unavailable', 'running'])
+  const first = x.bridge.workspaces({ connect: true })
+  assert.equal(first, x.bridge.workspaces({ connect: true, force: true }))
+  await first
+  assert.deepEqual(x.budgets.slice(0, 3), [6000, 9000, 13000])
+  assert.equal(x.launches(), 1)
+  assert.deepEqual(x.commands, ['status', 'status', 'status', 'status', 'status', 'repo', 'worktree'])
+})
+test('持续超时限次退出，拒绝连接立即停止，手动重试不会重复启动运行中的客户端', async () => {
+  const x = setup(['timeout', 'unavailable', 'timeout', 'denied', 'running'])
+  const connect = () => x.bridge.workspaces({ connect: true, force: true })
+  await assert.rejects(connect(), /确认 Orca 状态/)
+  assert.equal(x.commands.length, 3)
+  await assert.rejects(connect(), /权限/)
+  assert.equal(x.commands.length, 4)
+  await connect()
+  assert.equal(x.launches(), 0)
+  assert.deepEqual(x.commands.slice(4), ['status', 'repo', 'worktree'])
 })
 test('切页时不会重读或丢失正在读取的结果，刷新断线保留上次清单，重连后恢复', async () => {
   let n = 0,

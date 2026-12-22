@@ -128,6 +128,10 @@ export async function openLocalOrca(file: string) {
     })
   })
 }
+// Only a timeout or an explicitly unavailable local runtime can be transient.
+// A denied request or an unknown response must never trigger a desktop launch.
+class OrcaNotReady extends Error {}
+
 export class OrcaBridge {
   private latest?: OrcaView
   private pending?: Promise<OrcaView>
@@ -139,13 +143,13 @@ export class OrcaBridge {
     private run: Execute = execute,
     private launch: (file: string) => Promise<void> = openLocalOrca,
   ) {}
-  private async read(args: string[], retry = true): Promise<Data> {
+  private async read(args: string[], retry = true, statusTimeout = 5000): Promise<Data> {
     if (!this.bin) throw Error('未找到本机 Orca。仍可直接添加本地项目并使用研发资产库。')
     const r = await this.run({
       file: this.bin,
       cwd: dirname(this.bin),
       args: [...args, '--environment', 'local', '--json'],
-      timeout: args[0] === 'status' ? 5000 : retry ? 16000 : 9000,
+      timeout: args[0] === 'status' ? statusTimeout : retry ? 16000 : 12000,
     })
     if (/runtime_access_denied/.test(r.err) || (r.code !== 0 && /runtime_access_denied/.test(r.out)))
       throw Error('Orca 拒绝本机连接。请核对当前 Windows 用户和 Orca 权限。')
@@ -158,16 +162,23 @@ export class OrcaBridge {
       await new Promise((resolve) => setTimeout(resolve, 800))
       return this.read(args, false)
     }
-    if (r.timeout) throw Error('Orca 响应超时，请稍后刷新。')
+    if (r.timeout)
+      throw new OrcaNotReady(
+        args[0] === 'status'
+          ? '未能及时确认 Orca 状态。请确认应用可用后点一键连接。'
+          : 'Orca 清单读取超时，请点一键连接重试。',
+      )
     let value: unknown
     try {
       value = JSON.parse(r.out)
     } catch {
+      if (/runtime_unavailable/.test(r.err)) throw new OrcaNotReady('Orca 本机服务尚未就绪，请稍后重连。')
       throw Error('未读到有效的 Orca 清单，请检查本机应用和 CLI 版本。')
     }
     if (r.code !== 0 || !object(value) || !value.ok || !object(value.result)) {
       const issue = object(value) && object(value.error) ? value.error.code : ''
-      if (issue === 'runtime_unavailable') throw Error('Orca 本机服务尚未就绪，请稍后重连。')
+      if (issue === 'runtime_unavailable' || /runtime_unavailable/.test(r.err))
+        throw new OrcaNotReady('Orca 本机服务尚未就绪，请稍后重连。')
       if (issue === 'runtime_access_denied')
         throw Error('Orca 拒绝本机连接。请核对当前 Windows 用户和 Orca 权限。')
       throw Error('无法读取本机 Orca，请检查应用和 CLI 版本。')
@@ -215,8 +226,8 @@ export class OrcaBridge {
     return this.batch.result
   }
   private async ready(connect: boolean) {
-    const check = async () => {
-      const status = await this.read(['status'])
+    const check = async (timeout?: number) => {
+      const status = await this.read(['status'], !connect, timeout)
       if (!object(status.app) || typeof status.app.running !== 'boolean')
         throw Error('无法确认 Orca 状态，请核对应用和 CLI 版本。')
       if (status.app.restarting) return 'restarting'
@@ -224,17 +235,34 @@ export class OrcaBridge {
       if (object(status.runtime) && status.runtime.reachable === false) return 'restarting'
       return 'running'
     }
-    const first = await check()
-    if (first === 'running') return
-    if (!connect) throw Error('请先打开本机 Orca，待它启动后刷新。')
-    if (first === 'stopped') await this.launch(this.bin)
+    if (!connect) {
+      if ((await check()) !== 'running') throw Error('请先打开本机 Orca，待它启动后刷新。')
+      return
+    }
+    // Cold CLI startup can outlast the first probe. Never interpret a timeout as "stopped".
+    const timeouts = [6000, 9000, 13000]
+    for (const [index, timeout] of timeouts.entries()) {
+      let state
+      try {
+        state = await check(timeout)
+      } catch (e) {
+        if (!(e instanceof OrcaNotReady) || index === timeouts.length - 1) throw e
+        await wait(400 * (index + 1))
+        continue
+      }
+      if (state === 'running') return
+      if (state === 'stopped') await this.launch(this.bin)
+      break
+    }
     const end = Date.now() + 30000
     for (let i = 0; Date.now() < end; i++) {
       await wait(Math.min(2400, 360 * 2 ** Math.min(i, 3)))
+      const remaining = end - Date.now()
+      if (remaining <= 0) break
       try {
-        if ((await check()) === 'running') return
+        if ((await check(Math.min(10000, remaining))) === 'running') return
       } catch (e) {
-        if (!(e instanceof Error) || !/尚未就绪|响应超时/.test(e.message)) throw e
+        if (!(e instanceof OrcaNotReady)) throw e
       }
     }
     throw Error('Orca 正在启动或重启。请在桌面端确认登录后点一键连接。')

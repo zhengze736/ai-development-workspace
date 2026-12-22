@@ -81,6 +81,12 @@ export async function openApp(dir: string, axe = false) {
     }, filename)
   }
   try {
+    // Electron can expose the initial blank window before loadFile has navigated.
+    // A reload there interrupts startup and the hidden window cannot capture a frame.
+    await win.waitForURL((url) => url.protocol === 'file:' && url.pathname.endsWith('/renderer/index.html'), {
+      waitUntil: 'domcontentloaded',
+      timeout: 25000,
+    })
     if (axe) {
       await win.addInitScript({ path: require.resolve('axe-core/axe.min.js') })
       await win.reload()
@@ -93,16 +99,13 @@ export async function openApp(dir: string, axe = false) {
     )
     return { win, app, button, screenshot, checkA11y, resize, nextChoice, errors }
   } catch (err) {
-    console.log(
-      '启动异常',
-      await win
-        .locator('body')
-        .innerText()
-        .catch(() => ''),
-      errors,
-    )
-    await screenshot('startup-error')
-    await app.close()
+    console.log('启动异常', win.url().split(':')[0], errors)
+    try {
+      if (win.url().startsWith('file:'))
+        await Promise.race([screenshot('startup-error').catch(() => {}), win.waitForTimeout(4500)])
+    } finally {
+      await app.close()
+    }
     throw err
   }
 }

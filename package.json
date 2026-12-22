@@ -3,7 +3,7 @@
   "productName": "AI Development Workspace Open",
   "description": "面向个人和团队的本地 AI 研发资产、知识和任务工作台",
   "author": "zhengze736",
-  "version": "0.11.0",
+  "version": "0.11.1",
   "private": true,
   "main": "out/desktop/main.cjs",
   "type": "module",
