@@ -174,6 +174,7 @@ function register() {
   )
   const idle = () =>
     !station.busy &&
+    !runner.knowledge.memory.busy &&
     !organizer.busy &&
     !teamSync.busy &&
     !runner.live.size &&
@@ -231,7 +232,8 @@ function register() {
       const err = await shell.openPath(teamSync.open())
       if (err) throw Error(err)
     },
-    orcaList: () => orca.workspaces(),
+    orcaList: (mode) =>
+      orca.workspaces({ connect: mode === 'enter' || mode === 'refresh', force: mode === 'refresh' }),
     orcaTasks: (at) => orca.tasks(at),
     orcaAttach: (data) => orca.attach(data, runner.projects, store),
     newPractice: (data) => assetBank.create(data),
@@ -415,6 +417,12 @@ function register() {
       return next
     },
     async deepseekExtension(action) {
+      if (action === 'connect') {
+        if (installingExtension || extensionStatus() !== 'installed')
+          throw Error('请先安装 DeepSeek 桌面扩展，然后重新打开 DeepSeek。')
+        if (!runner.providers.state.deepseek.ready) await runner.providers.detect('deepseek')
+        return runner.probeDesktop()
+      }
       if (action === 'status') return extensionStatus()
       if (action === 'launch') {
         await shell.openExternal('dsh://open')
@@ -465,6 +473,10 @@ function register() {
         return updated
       })
     },
+    async linkGraph(id) {
+      const p = store.project(id)
+      return runner.exclusive(p, () => runner.knowledge.linkGraph(p))
+    },
     async syncGraph(id) {
       const p = store.project(id)
       return runner.exclusive(p, () => runner.knowledge.sync(p, undefined, true))
@@ -513,6 +525,20 @@ function register() {
     memorySearch: ({ text, sourceId, projectId, role }) =>
       runner.knowledge.memory.search(text, sourceId, projectId ? store.project(projectId) : undefined, role),
     memoryNote: (data) => runner.knowledge.memory.write(data),
+    async connectMemory(target) {
+      try {
+        return await runner.knowledge.memory.connect(target)
+      } finally {
+        notify('memory')
+      }
+    },
+    async saveMemory(data) {
+      try {
+        return await runner.knowledge.memory.writeMcp(data)
+      } finally {
+        notify('memory')
+      }
+    },
     async memoryOpen({ id, how }) {
       const path = runner.knowledge.memory.open(id)
       if (how === 'obsidian') await shell.openExternal('obsidian://open?path=' + encodeURIComponent(path))
@@ -786,6 +812,16 @@ function register() {
         throw Error('请先在「AI 与设置 → DeepSeek Harness」安装桌面扩展。')
       return runner.start(input)
     },
+    retryTask: (data) => {
+      const t = store.task(data.id)
+      if (
+        t.input.destination === 'desktop' &&
+        t.input.provider === 'deepseek' &&
+        (installingExtension || extensionStatus() !== 'installed')
+      )
+        throw Error('请在「AI 与设置」中连接 DeepSeek 桌面扩展。')
+      return runner.retryTask(data)
+    },
     continue: ({ id, prompt, approval, provider, recall }) =>
       runner.continue(id, prompt, approval, false, provider, recall),
     recheck: ({ id, approval }) => runner.continue(id, '', approval, true),
@@ -887,7 +923,12 @@ async function createWindow() {
       void dialog.showMessageBox(win, { message: '正在处理更新，请稍后退出。' })
       return
     }
-    if (runner.other.size || runner.inspecting.size || runner.knowledge.tools.busy) {
+    if (
+      runner.other.size ||
+      runner.inspecting.size ||
+      runner.knowledge.tools.busy ||
+      runner.knowledge.memory.busy
+    ) {
       e.preventDefault()
       void dialog.showMessageBox(win, { message: '正在安装依赖、复核或生成交付，请完成后再退出。' })
       return
@@ -945,6 +986,22 @@ async function main() {
       : join(assets, '.local/codegraph-1.6.7/runtime'),
   })
   runner.codexProtocol = () => /ChatGPT|Codex/i.test(app.getApplicationNameForProtocol('codex://threads/new'))
+  runner.launchDeepSeek = async () => {
+    if (isolated && process.env.ADW_NATIVE_LIVE !== 'deepseek') return false
+    try {
+      const file = runner.providers.currentPath('deepseek')
+      if (
+        !file ||
+        basename(file).toLowerCase() !== 'deepseek harness.exe' ||
+        !noLink(file).isFile() ||
+        !existsSync(join(dirname(file), 'resources/app.asar'))
+      )
+        return false
+      return !(await shell.openPath(file))
+    } catch {
+      return false
+    }
+  }
   runner.openApplication = async (url) => {
     if (url !== 'dsh://open' && !/^codex:\/\/threads\/[a-f0-9-]{36}$/i.test(url))
       throw Error('无效的应用对话链接。')

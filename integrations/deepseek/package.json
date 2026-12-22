@@ -1,7 +1,7 @@
 {
   "name": "adw-deepseek-desktop",
   "description": "在 DeepSeek Harness 中打开 AI Development Workspace 的本机工程和会话",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "license": "MIT",
   "type": "module",

@@ -77,6 +77,10 @@ export type EngineInfo = {
 export type Mode = 'develop' | 'analyze'
 export type Destination = 'desktop' | 'managed'
 export type Conversation = {
+  delivery?: 'connecting' | 'not-sent' | 'sending' | 'reconnecting' | 'received' | 'complete'
+  deliveryId?: string
+  reconnectable?: boolean
+  connectAttempt?: number
   provider: 'codex' | 'deepseek'
   id?: string
   workspace?: string
@@ -163,6 +167,7 @@ export type Attempt = {
   stopReason?: string
   beforeHash?: string
   clientRunId?: string
+  retriedFrom?: number
   cliSession?: { id?: string; sent?: boolean; verified?: boolean; protocol?: 'acp' | 'stream' }
   conversation?: Conversation
   provider?: Provider
@@ -215,6 +220,7 @@ export type Summary = Pick<Task, 'id' | 'title' | 'status' | 'created' | 'update
   projectId: string
   originId?: string
   tracked?: boolean
+  desktop?: boolean
   flow?: 'room' | 'group'
   members?: Provider[]
   localChecksOnly?: boolean
@@ -294,7 +300,11 @@ export type Commands = import('./station').ToolCommands &
     files: [string, FileList]
     read: [{ id: string; path: string }, string]
     open: [OpenTarget, void]
-    deepseekExtension: ['status' | 'install' | 'remove' | 'launch', string]
+    deepseekExtension: ['status' | 'install' | 'remove' | 'launch' | 'connect', string]
+    retryTask: [
+      { id: string; seq: number; confirmedUnsent?: boolean; approval?: string; recall?: Selection },
+      void,
+    ]
     antigravityApp: [string, { file: string; folders: string[] }]
     setAntigravityApp: [string, string]
     antigravityDraft: [{ projectId: string; text: string }, string]

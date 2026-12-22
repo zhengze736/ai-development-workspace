@@ -38,6 +38,7 @@ import {
   type Invited,
 } from '../shared/coordination'
 import { DeleteTask } from './task-actions'
+import { RememberTask } from './memory'
 import { draftFor } from './settings'
 import './coordination.css'
 
@@ -98,6 +99,18 @@ export function OneClick({ provider: p }: { provider: Provider }) {
             try {
               const latest = await call('detectProvider', p)
               await refresh()
+              if (p === 'deepseek' && latest.ready && state.options.destination === 'desktop') {
+                if ((await call('deepseekExtension', 'status')) !== 'installed') {
+                  toast('已检测到 DeepSeek，请先安装桌面对话扩展。', true)
+                  return
+                }
+                try {
+                  toast(await call('deepseekExtension', 'connect'))
+                } finally {
+                  await refresh()
+                }
+                return
+              }
               toast(
                 latest.ready ? '检测到本机通道，可继续测试真实回复。' : latest.info || '请核对安装位置。',
                 !latest.ready,
@@ -1744,6 +1757,7 @@ export function Coordination({ task: t, load }: { task: Task; load: () => Promis
           </span>
         }
       >
+        {t.group && t.status === 'accepted' && <RememberTask task={t} />}
         <Open target={{ kind: 'task', id: t.id }} label="任务目录" />
         {active(t.status) ? (
           <button className="btn" onClick={() => tryRun(() => call('pause', t.id))}>

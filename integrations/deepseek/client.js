@@ -18,7 +18,8 @@ window.__ModuleLoader__.load({
               if (signal.aborted) return
               if (!/^session-[0-9a-f-]{36}$/i.test(sessionId) || !/^[0-9a-f-]{36}$/i.test(ticket))
                 throw Error('Invalid focus request')
-              ctx.uiWorkspace.openSession(sessionId)
+              await ctx.uiWorkspace.openSession(sessionId)
+              if (signal.aborted) return
               await fetch(endpoint + '?ack=' + ticket, { cache: 'no-store', signal })
             } catch {
               if (!signal.aborted) await new Promise((resolve) => setTimeout(resolve, 1500))

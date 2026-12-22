@@ -337,6 +337,7 @@ function CheckSetup({
     </Dialog>
   )
 }
+import { WriteNote, declaredHabit } from './memory'
 function Composer() {
   const { state, draft, updateDraft, nav, modal, ask, add, toast, go, refresh, clearDraft, catalog } =
     useApp()
@@ -357,6 +358,7 @@ function Composer() {
   const dev = draft.mode === 'develop'
   const checkCount = draft.acceptance.length + Number(!!draft.script) + Number(!!draft.page)
   const provider = draft.provider || state.options.provider
+  const habit = declaredHabit(draft.request)
   const ready = state.connections[provider].ready
   const agent = providers[provider]
   const native = draft.destination === 'desktop' && supportsDesktop(provider)
@@ -856,7 +858,15 @@ function Composer() {
           </>
         )}
         <div className="spacer" />
-        {!guided && <small className="hotkey">Ctrl + Enter</small>}
+        {habit && (
+          <button
+            className="btn"
+            onClick={() => modal(<WriteNote projectId={project?.id} initial={habit} />)}
+          >
+            记为开发习惯
+          </button>
+        )}
+        {!guided && !habit && <small className="hotkey">Ctrl + Enter</small>}
         <button
           className={guided ? 'btn execute' : 'btn primary execute'}
           onClick={submit}

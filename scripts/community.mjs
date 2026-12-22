@@ -146,6 +146,7 @@ const config = readFileSync('electron-builder.yml', 'utf8')
     / {2}- from: resources\r?\n[\s\S]+?(?= {2}- from: docs)/,
     '  - from: resources\n    to: public-library\n',
   )
+  .replace('  - from: .local/obsidian-3.11.6/runtime','  - from: '+yamlPath(resolve('.local/obsidian-3.11.6/runtime')))
   .replace('  - from: .local/codegraph-1.6.7', '  - from: ' + yamlPath(resolve('.local/codegraph-1.6.7')))
   .replace('AI-Development-Workspace-Open-Setup-', 'AI-Development-Workspace-Community-Setup-')
 if (config.includes('to: library') || !config.includes('Community-Setup-'))

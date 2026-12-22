@@ -35,6 +35,10 @@ else if (args[0] === 'app') {
     }
     const respond = (result) => send({ id, result })
     if (!method || method === 'initialized') return
+    if(method==='initialize'&&existsSync('first-connection-interrupted')){
+      unlinkSync('first-connection-interrupted')
+      process.exit(2)
+    }
     if (method === 'initialize') respond({})
     else if (method === 'thread/list') {
       if (p.cwd !== cwd || !p.currentAccountOnly || p.archived !== false) return process.exit(4)

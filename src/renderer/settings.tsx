@@ -390,6 +390,8 @@ const tabs = [
 function DeepSeekExtension() {
   const { ask, toast, tryRun } = useApp()
   const [status, setStatus] = useState('loading')
+  const [probing, probe] = useState(false)
+  const [health, report] = useState('')
   const inspect = async () => setStatus(await call('deepseekExtension', 'status'))
   useEffect(() => {
     void tryRun(inspect)
@@ -414,6 +416,7 @@ function DeepSeekExtension() {
       confirm: action === 'install' ? '安装扩展' : '确认移除',
       accept: async () => {
         toast(await call('deepseekExtension', action))
+        report('')
         await inspect()
       },
     })
@@ -434,7 +437,12 @@ function DeepSeekExtension() {
           <RefreshCw size={14} />
         </button>
       </div>
-      <small>安装或移除前请从系统托盘退出 DeepSeek，完成后重新打开。</small>
+      <small>
+        {health ||
+          (status === 'installed'
+            ? '检查桌面连接只验证本机扩展，不发送任务。'
+            : '安装或移除前请从系统托盘退出 DeepSeek，完成后重新打开。')}
+      </small>
       <div className="actions">
         <button
           className="btn"
@@ -442,7 +450,28 @@ function DeepSeekExtension() {
         >
           打开 DeepSeek
         </button>
-        <button className="btn" onClick={() => change('install')}>
+        {status === 'installed' && (
+          <button
+            className="btn"
+            disabled={probing}
+            onClick={() =>
+              tryRun(async () => {
+                probe(true)
+                report('正在等待桌面扩展…')
+                try {
+                  report(await call('deepseekExtension', 'connect'))
+                } catch (e) {
+                  report((e as Error).message)
+                } finally {
+                  probe(false)
+                }
+              })
+            }
+          >
+            {probing ? '连接中…' : '检查桌面连接'}
+          </button>
+        )}
+        <button className="btn" disabled={probing} onClick={() => change('install')}>
           {status === 'installed' ? '更新扩展' : '安装桌面扩展'}
         </button>
         {status === 'installed' && (

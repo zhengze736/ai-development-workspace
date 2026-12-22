@@ -41,7 +41,7 @@ export type OrcaView = {
   runs: number
 }
 export type OrcaCommands = {
-  orcaList: [undefined, OrcaView]
+  orcaList: ['enter' | 'refresh' | undefined, OrcaView]
   orcaTasks: [number, OrcaView]
   orcaAttach: [{ key: string; scope: string }, Project]
 }

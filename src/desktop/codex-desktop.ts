@@ -1,5 +1,6 @@
 import { appVersion } from '../shared/release'
 import { spawn } from 'node:child_process'
+import { setTimeout as delay } from 'node:timers/promises'
 import { createInterface } from 'node:readline'
 import { isAbsolute, relative } from 'node:path'
 import { inspectPermission } from './antigravity-permissions'
@@ -59,6 +60,43 @@ export function codexAppArgs(tool?: import('../shared/client').ClientTool) {
 // Use the local signed-in Codex App Server. Do not place prompts on the command line,
 // pass user input as developer instructions, or retry any call that may have sent it.
 export async function runCodexDesktop(job: DesktopJob) {
+  const deadline = Date.now() + job.timeout
+  let turnPossible = false,
+    released = false
+  const remaining = () => Math.max(1, deadline - Date.now())
+  const attempt = () =>
+    openCodex(
+      {
+        ...job,
+        timeout: remaining(),
+        progress: (patch) => {
+          if (patch.released !== undefined) released = patch.released
+          job.progress(patch)
+        },
+      },
+      () => {
+        turnPossible = true
+      },
+    )
+  try {
+    return await attempt()
+  } catch (e) {
+    // Reconnect only the handshake. Do not repeat a thread/start, resume or turn/start.
+    if (
+      job.signal.aborted ||
+      turnPossible ||
+      !released ||
+      remaining() < 1700 ||
+      !/通道提前关闭|通道已关闭|EPIPE|ECONNRESET|未及时确认 initialize/i.test(errorText(e))
+    )
+      throw e
+    job.log('Codex 初始化连接中断，正在重连一次。本轮消息还未发送。')
+    await delay(350, undefined, { signal: job.signal })
+    job.progress({ released: false, delivery: 'connecting', connectAttempt: 1 })
+    return attempt()
+  }
+}
+async function openCodex(job: DesktopJob, beforeThread: () => void) {
   const { engine, cwd, open, signal, progress, log } = job
   signal.throwIfAborted()
   const previous = job.previous?.id && sessionId('codex', job.previous.id)
@@ -268,6 +306,7 @@ export async function runCodexDesktop(job: DesktopJob) {
       })
       checkThread(thread, cwd, previous)
     }
+    beforeThread()
     const { thread } = await request<{ thread: Thread }>(
       previous ? 'thread/resume' : 'thread/start',
       previous ? { threadId: previous, ...settings } : { cwd, ephemeral: false, ...settings },
@@ -275,13 +314,14 @@ export async function runCodexDesktop(job: DesktopJob) {
     threadId = checkThread(thread, cwd, previous)
     progress({ id: threadId })
     log(previous ? '已核对原会话与项目目录' : 'Codex 已为该目录创建持久对话')
+    progress({ delivery: 'sending' })
     const { turn } = await request<{ turn: Turn }>('turn/start', {
       threadId,
       input: [{ type: 'text', text: job.message, text_elements: [] }],
     })
     if (!turn?.id) throw Error('未收到 Codex 轮次编号。请先打开原对话核对。')
     turnId = turn.id
-    progress({ sent: true, turn: turnId })
+    progress({ sent: true, turn: turnId, delivery: 'received' })
     log(
       job.autoOpen === false
         ? 'Codex 已接收消息，完成后留在工作台。'
@@ -307,7 +347,7 @@ export async function runCodexDesktop(job: DesktopJob) {
     if (!reply.trim()) throw Error(warning || 'Codex 已结束，但没有返回可显示的答复。')
     // An unapproved tool and a completed turn can coexist. Retain the verified
     // response, but block acceptance separately in Runner.
-    progress({ verified: true })
+    progress({ verified: true, delivery: 'complete' })
     log('已从 Codex 读回相同目录、对话和轮次的答复')
     try {
       await request('thread/unsubscribe', { threadId }, 2500)
@@ -322,7 +362,7 @@ export async function runCodexDesktop(job: DesktopJob) {
         errorText(error),
       )
     ) {
-      progress({ occupied: true })
+      progress({ occupied: true, delivery: 'not-sent' })
       throw Error(
         '原对话已在另一个窗口中使用，本轮补充未发送。可在 Codex 原对话直接继续，或先在占用它的应用中离开此对话。',
       )
@@ -359,7 +399,14 @@ export async function runCodexDesktop(job: DesktopJob) {
     if (released && threadId && turnId && !signal.aborted && job.autoOpen !== false) {
       log('工作台已释放 Codex 会话，正在打开原对话')
       try {
-        await open(codexLink(threadId))
+        try {
+          await open(codexLink(threadId))
+        } catch {
+          signal.throwIfAborted()
+          log('正在重试打开已完成的 Codex 对话，未重新发送需求。')
+          await delay(480, undefined, { signal })
+          await open(codexLink(threadId))
+        }
         progress({ opened: true, linked: true })
       } catch {
         progress({

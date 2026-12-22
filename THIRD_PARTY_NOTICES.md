@@ -20,3 +20,7 @@
 ## 再分发
 
 分发 SDK 时保留包内 LICENSE。分发其他依赖、上游技能或生成的查看器时同时保留对应的许可文本。导入、训练、生成或同步的个人资料、客户数据及商业素材不因使用本程序而自动获得开源许可。
+
+## 本机记忆服务
+
+使用 [Enquire MCP](https://github.com/oomkapwn/enquire-mcp) 3.11.6（MIT）。构建时通过单独锁文件获取，关闭可选依赖与安装脚本。随安装包提供的程序位于 `resources/obsidian-3.11.6/runtime`，同目录的 `THIRD-PARTY-NOTICES.txt` 包含构建实际使用的第三方许可。仓库不含笔记库、令牌或用户配置。

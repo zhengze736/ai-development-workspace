@@ -68,7 +68,18 @@ export type InstallInfo = {
   installBusy: boolean
 }
 export type Preferences = { autoRecall: boolean; autoGraph: boolean; limit: number }
+export type MemoryChannel = 'builtin' | 'codex'
+export type MemoryConnection = {
+  target: MemoryChannel
+  builtin: boolean
+  codex: boolean
+  linked?: MemoryChannel
+  checkedAt?: number
+  error?: string
+}
 export type IndexState = {
+  memoryConnection: MemoryConnection
+  linkedGraphs: Record<string, IndexInfo>
   preferences: Preferences
   tools: InstallInfo
   sources: Source[]
@@ -92,11 +103,17 @@ export type KnowledgeCommands = {
   sourceMode: [{ id: string; mode: SourceMode }, void]
   memorySearch: [{ text: string; sourceId?: string; projectId?: string; role?: Role }, SearchResult]
   memoryNote: [NewMemory, MemoryHit]
+  connectMemory: [MemoryChannel, MemoryConnection]
+  saveMemory: [
+    { note: NewMemory; target: MemoryChannel; sourceId: string; confirmed: boolean },
+    { hit: MemoryHit; duplicate: boolean },
+  ]
   memoryOpen: [{ id: string; how: 'locate' | 'obsidian' }, void]
   memoryFolder: [string, void]
   recall: [RecallRequest, Recall]
   initProject: [{ id: string; role: Role }, Project]
   syncGraph: [string, IndexInfo]
+  linkGraph: [string, IndexInfo]
   queryGraph: [{ id: string; query: string }, SymbolHit[]]
   projectDocument: [{ id: string; file: string }, string]
   graphDocumentFolder: [string, void]

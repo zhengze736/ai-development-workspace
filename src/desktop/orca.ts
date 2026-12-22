@@ -1,9 +1,11 @@
 // Only the installed local Orca CLI. Never pass a renderer-provided path, environment, or command.
 import { existsSync, realpathSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { setTimeout as wait } from 'node:timers/promises'
 import { isAbsolute, join, resolve, dirname, relative } from 'node:path'
 import { parse } from 'yaml'
 import { redact, localFolder, safeChild, readSmall, digest, noLink, validPart } from './files'
-import { execute, type Execute } from './processes'
+import { execute, type Execute, childEnv } from './processes'
 import type { OrcaView, OrcaTask, OrcaLink, OrcaTree } from '../shared/orca'
 import type { Project } from '../shared/model'
 import type { Projects } from './projects'
@@ -107,6 +109,25 @@ function readGitMarker(git: string, mainRoot: string) {
   const head = readSmall(safeChild(mainRoot, '.git/worktrees/' + rel + '/HEAD'), 4096).trim()
   return prefix + meta + '|' + (head.startsWith('ref:') ? head : 'detached')
 }
+// Never wait on inherited handles from the desktop application. 'open' accepts no
+// project, branch, service or caller arguments here. A later status check is authoritative.
+export async function openLocalOrca(file: string) {
+  await new Promise<void>((resolve, reject) => {
+    const child = spawn(file, ['open', '--environment', 'local', '--json'], {
+      cwd: dirname(file),
+      stdio: 'ignore',
+      shell: false,
+      windowsHide: true,
+      detached: true,
+      env: childEnv(),
+    })
+    child.once('error', () => reject(Error('无法启动 Orca，请核对安装位置和运行权限。')))
+    child.once('spawn', () => {
+      child.unref()
+      resolve()
+    })
+  })
+}
 export class OrcaBridge {
   private latest?: OrcaView
   private pending?: Promise<OrcaView>
@@ -116,6 +137,7 @@ export class OrcaBridge {
   constructor(
     private readonly configuredBin?: string,
     private run: Execute = execute,
+    private launch: (file: string) => Promise<void> = openLocalOrca,
   ) {}
   private async read(args: string[], retry = true): Promise<Data> {
     if (!this.bin) throw Error('未找到本机 Orca。仍可直接添加本地项目并使用研发资产库。')
@@ -123,8 +145,10 @@ export class OrcaBridge {
       file: this.bin,
       cwd: dirname(this.bin),
       args: [...args, '--environment', 'local', '--json'],
-      timeout: retry ? 16000 : 9000,
+      timeout: args[0] === 'status' ? 5000 : retry ? 16000 : 9000,
     })
+    if (/runtime_access_denied/.test(r.err) || (r.code !== 0 && /runtime_access_denied/.test(r.out)))
+      throw Error('Orca 拒绝本机连接。请核对当前 Windows 用户和 Orca 权限。')
     if (
       retry &&
       (r.timeout ||
@@ -141,21 +165,31 @@ export class OrcaBridge {
     } catch {
       throw Error('未读到有效的 Orca 清单，请检查本机应用和 CLI 版本。')
     }
-    if (r.code !== 0 || !object(value) || !value.ok || !object(value.result))
-      throw Error('无法读取本机 Orca，请确认已打开且 CLI 可用。')
+    if (r.code !== 0 || !object(value) || !value.ok || !object(value.result)) {
+      const issue = object(value) && object(value.error) ? value.error.code : ''
+      if (issue === 'runtime_unavailable') throw Error('Orca 本机服务尚未就绪，请稍后重连。')
+      if (issue === 'runtime_access_denied')
+        throw Error('Orca 拒绝本机连接。请核对当前 Windows 用户和 Orca 权限。')
+      throw Error('无法读取本机 Orca，请检查应用和 CLI 版本。')
+    }
     return value.result
   }
   async list() {
     const index = await this.workspaces()
     return this.tasks(index.at)
   }
-  workspaces() {
-    this.bin = this.configuredBin ?? locate()
+  workspaces(options: { connect?: boolean; force?: boolean } = {}) {
     if (!this.pending) {
+      const executable = this.configuredBin ?? locate()
+      if (!options.force && this.latest && executable === this.bin && Date.now() - this.latest.at < 90000)
+        return Promise.resolve(this.latest)
+      this.bin = executable
+      const last = this.latest?.at || 0
       this.latest = undefined
       this.batch = undefined
-      this.pending = this.collect()
+      this.pending = this.collect(options.connect === true)
         .then(({ data, byId }) => {
+          data.at = Math.max(last + 1, data.at)
           this.ids = byId
           this.latest = data
           return data
@@ -180,11 +214,34 @@ export class OrcaBridge {
     }
     return this.batch.result
   }
-  private async collect() {
+  private async ready(connect: boolean) {
+    const check = async () => {
+      const status = await this.read(['status'])
+      if (!object(status.app) || typeof status.app.running !== 'boolean')
+        throw Error('无法确认 Orca 状态，请核对应用和 CLI 版本。')
+      if (status.app.restarting) return 'restarting'
+      if (!status.app.running) return 'stopped'
+      if (object(status.runtime) && status.runtime.reachable === false) return 'restarting'
+      return 'running'
+    }
+    const first = await check()
+    if (first === 'running') return
+    if (!connect) throw Error('请先打开本机 Orca，待它启动后刷新。')
+    if (first === 'stopped') await this.launch(this.bin)
+    const end = Date.now() + 30000
+    for (let i = 0; Date.now() < end; i++) {
+      await wait(Math.min(2400, 360 * 2 ** Math.min(i, 3)))
+      try {
+        if ((await check()) === 'running') return
+      } catch (e) {
+        if (!(e instanceof Error) || !/尚未就绪|响应超时/.test(e.message)) throw e
+      }
+    }
+    throw Error('Orca 正在启动或重启。请在桌面端确认登录后点一键连接。')
+  }
+  private async collect(connect = false) {
     const data: OrcaView = { at: Date.now(), projects: [], trees: [], tasks: [], notices: [], runs: 0 }
-    const status = await this.read(['status'])
-    if (!object(status.app) || status.app.running !== true || status.app.restarting)
-      throw Error('请先打开本机 Orca，待它启动后刷新。')
+    await this.ready(connect)
     const [repos, trees] = await Promise.all([
       this.read(['repo', 'list']),
       this.read(['worktree', 'list', '--limit', '500']),

@@ -160,6 +160,7 @@ export class Projects {
     // Re-adding the same directory must never silently reactivate client access.
     for (const grant of this.db.list<import('../shared/client').Grant>('clientGrant'))
       if (grant.projectId === id) this.db.remove('clientGrant', id + ':' + grant.role)
+    this.db.remove('linkedGraph', id)
     this.db.remove('autoLesson', id)
     for (const lesson of this.db.list<import('../shared/organize').Lesson>('pendingLesson'))
       if (lesson.projectId === id) this.db.remove('pendingLesson', lesson.taskId)

@@ -33,7 +33,7 @@ if($Previous.Count){
     $dir=Resolve-AdwChild $Delivery $ver.Name
     if($dir -ne $ver.FullName){throw '旧版本目录不一致。'}
     $children=@(Get-ChildItem -LiteralPath $dir -Force)
-    $allowedFiles=@('00 先看这里.md','工作台功能清单.xlsx','P2.1-从需求到验收.md','P2.2-协作与本机工具.md','操作手册.html','工作台与客户端.md','记忆与图谱.md','交付边界.md','能力中心与换机.md','使用手册.md','研发资产使用指南.md','桌面对话快速上手.md','资源接入规范.md','工作台快速预览.html','builder-debug.yml','builder-effective-config.yaml','latest.yml','AI 收录与团队使用.md','P2.md','GitHub发布与升级.md')
+    $allowedFiles=@('00 先看这里.md','工作台功能清单.xlsx','P2.1-从需求到验收.md','P2.2-协作与本机工具.md','客户端重连与记忆.md','操作手册.html','工作台与客户端.md','记忆与图谱.md','交付边界.md','能力中心与换机.md','使用手册.md','研发资产使用指南.md','桌面对话快速上手.md','资源接入规范.md','工作台快速预览.html','builder-debug.yml','builder-effective-config.yaml','latest.yml','AI 收录与团队使用.md','P2.md','GitHub发布与升级.md')
     $escaped=[regex]::Escape($ver.Name)
     $unknown=@($children | Where-Object {
       if($_.PSIsContainer){$_.Name -notin @('操作图','授权','协作单模板','资料模板','design','GitHub','win-unpacked')}

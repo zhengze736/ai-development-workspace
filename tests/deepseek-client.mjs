@@ -1,4 +1,6 @@
 import { createServer } from 'node:http'
+import { Socket } from 'node:net'
+import { setTimeout as wait } from 'node:timers/promises'
 import { Store } from '../src/desktop/store.ts'
 import { ClientAccess } from '../src/desktop/client-access.ts'
 import { Projects } from '../src/desktop/projects.ts'
@@ -67,6 +69,7 @@ const plugin = async (action) => {
 await plugin('add')
 let requested = false,
   called = false
+let interruptedTurns = 0
 const mock = createServer(async (req, res) => {
   let body = ''
   for await (const c of req) body += c
@@ -78,6 +81,10 @@ const mock = createServer(async (req, res) => {
   seenSkill ||= body.includes('adw-frontend')
   seenMCP ||= body.includes('adw_list')
   const info = JSON.parse(body)
+  if (JSON.stringify(info.messages?.at(-1) || {}).includes('ADW-DROP-REPLY')) {
+    interruptedTurns++
+    await wait(1050)
+  }
   const tool = info.tools?.find((t) => t.name === 'mcp__' + connection.serverName + '__adw_list')
   called ||= body.includes('adw_probe_1') && body.includes(widgetId)
   console.log('client discovery', {
@@ -275,6 +282,37 @@ async function round(previous) {
       assert.equal(id, receipt.id)
       assert.equal(follow, 'DS-OK-local')
       console.log('通过 原会话续聊、异项目拒绝、打开及消息回传')
+      let current,
+        connections = 0,
+        dropped = false,
+        watch = false
+      const replay = await runDeepSeekDesktop(
+        {
+          ...job,
+          previous: { ...receipt },
+          message: 'ADW-DROP-REPLY 只回复 DS-OK，无其他操作。',
+          newSocket: () => {
+            connections++
+            current = new Socket()
+            return current
+          },
+          progress: (patch) => {
+            Object.assign(receipt, patch)
+            if (patch.delivery === 'reconnecting') watch = true
+            if (patch.sent && !dropped) {
+              dropped = true
+              current.destroy()
+            }
+          },
+        },
+        false,
+        home,
+      )
+      assert.equal(replay, 'DS-OK-local')
+      assert.equal(receipt.id, id)
+      assert.ok(watch && dropped && connections === 2 && receipt.turn === receipt.deliveryId)
+      assert.equal(interruptedTurns, 1)
+      console.log('通过 · 实际扩展收件后断线，同一轮续接，模拟端仅收到一次请求')
     } else process.exitCode = 1
     return receipt
   } finally {

@@ -1,0 +1,9 @@
+{
+  "name": "adw-obsidian-runtime",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Pinned local Obsidian MCP service for AI Development Workspace",
+  "dependencies": {
+    "@oomkapwn/enquire-mcp": "3.11.6"
+  }
+}

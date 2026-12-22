@@ -8,7 +8,7 @@ import { roles, type Role } from '../shared/workspace'
 import type { Library } from './library'
 import type { Store } from './store'
 import type { Project } from '../shared/model'
-import type { AgentContext, MemoryHit, ProjectSetup, IndexState } from '../shared/knowledge'
+import type { AgentContext, MemoryHit, ProjectSetup, IndexState, IndexInfo } from '../shared/knowledge'
 import { errorText, field } from './files'
 
 export class Intelligence {
@@ -31,11 +31,23 @@ export class Intelligence {
   }
   state(): IndexState {
     const setups: Record<string, ProjectSetup> = {}
+    const linkedGraphs: Record<string, IndexInfo> = {}
     for (const p of this.db.projects()) {
       const setup = this.db.get<ProjectSetup>('projectSetup', p.id)
       if (setup) setups[p.id] = setup
+      else {
+        const index = this.db.get<IndexInfo>('linkedGraph', p.id)
+        if (index) linkedGraphs[p.id] = index
+      }
     }
-    return { sources: this.memory.sources, setups, tools: this.tools.state, preferences: this.memory.prefs }
+    return {
+      sources: this.memory.sources,
+      setups,
+      linkedGraphs,
+      tools: this.tools.state,
+      preferences: this.memory.prefs,
+      memoryConnection: this.memory.connection,
+    }
   }
   async detect() {
     if (!this.scanning)
@@ -51,6 +63,7 @@ export class Intelligence {
     const setup = initializeFiles(this.db, p, role)
     const updated = { ...p, role: setup.role }
     this.db.set('project', p.id, updated)
+    this.db.remove('linkedGraph', p.id)
     return updated
   }
   async sync(p: Project, signal?: AbortSignal, manual = false) {
@@ -64,9 +77,21 @@ export class Intelligence {
     this.db.set('projectSetup', p.id, { ...setup, index: graph })
     return graph
   }
+  async linkGraph(p: Project) {
+    if (this.scanning) await this.scanning
+    if (!this.tools.graph.active) await this.tools.detect()
+    const result = await this.tools.graph.status(p.path)
+    if (result.state === 'missing') throw Error(result.info + ' 需要建立新索引时，请选择初始化工程。')
+    if (!this.db.get('projectSetup', p.id)) this.db.set('linkedGraph', p.id, result)
+    return result
+  }
   async query(p: Project, input: string) {
     const query = field(input, 140, '符号名')
-    if (!this.db.get('projectSetup', p.id)) throw Error('请先初始化工程。')
+    if (!this.db.get('projectSetup', p.id)) {
+      if (!this.db.get('linkedGraph', p.id)) throw Error('请先初始化工程或连接已有图谱。')
+      const state = await this.linkGraph(p)
+      if (state.state !== 'ready') throw Error('现有图谱还不能查询，请在原工程更新索引后再连接。')
+    }
     return this.tools.graph.search(p.path, query, 'symbol')
   }
   async context(

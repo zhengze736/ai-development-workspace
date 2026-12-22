@@ -16,6 +16,7 @@ import { roles, type Role } from '../shared/workspace'
 import {
   guideFiles,
   type MemoryHit,
+  type MemoryChannel,
   type Recall,
   type NewMemory,
   type SearchResult,
@@ -24,7 +25,7 @@ import {
   type SymbolHit,
   type AgentContext,
 } from '../shared/knowledge'
-import type { Project } from '../shared/model'
+import type { Project, Task } from '../shared/model'
 import { call, Title, useApp, Dialog, Path, Empty, Section, CheckBox, stamp } from './ui'
 
 function RoleList() {
@@ -158,10 +159,12 @@ export function VaultSources() {
                   {!item.available
                     ? '不可用'
                     : item.type === 'private'
-                      ? '可写'
-                      : item.registered
-                        ? 'Obsidian · 只读'
-                        : '只读'}
+                      ? '可新建'
+                      : item.type === 'codex' && state.intelligence.memoryConnection.codex
+                        ? 'MCP 确认后新建'
+                        : item.registered
+                          ? 'Obsidian · 只读'
+                          : '只读'}
                 </span>
               </div>
               <Path path={item.path} />
@@ -196,8 +199,70 @@ export function VaultSources() {
         ))}
       </div>
       <p className="memory-home-hint">
-        “检索开发规则”使用通用规则、共享经验、当前岗位和匹配工程。“规则和同词笔记”还会推荐普通笔记中的相关摘录。外部库只读，执行前可取消引用。
+        “检索开发规则”使用通用规则、共享经验、当前岗位和匹配工程。“规则和同词笔记”还会推荐普通笔记中的相关摘录。普通外部库只读，执行前可取消引用。
       </p>
+    </Section>
+  )
+}
+const mcpLabels = { builtin: '工作台个人记忆 · 内置 MCP', codex: 'Codex 开发记忆 · Obsidian MCP' }
+function MemoryService() {
+  const { state, refresh, toast } = useApp()
+  const { memoryConnection: info, sources } = state.intelligence
+  const [selected, select] = useState<MemoryChannel>(info.target)
+  const [pending, lock] = useState(false),
+    [error, fail] = useState('')
+  const source = sources.find((s) => s.type === (selected === 'codex' ? 'codex' : 'private'))
+  const linked = info.linked === selected
+  const connect = async () => {
+    lock(true)
+    fail('')
+    try {
+      await call('connectMemory', selected)
+      toast('记忆服务已连接，笔记校验通过，未写入内容。')
+    } catch (e) {
+      fail((e as Error).message)
+    } finally {
+      await refresh()
+      lock(false)
+    }
+  }
+  return (
+    <Section title="Obsidian MCP">
+      <div className="tool-line">
+        <div className="flex wrap">
+          <select
+            className="input memo-target"
+            aria-label="记忆服务"
+            disabled={pending}
+            value={selected}
+            onChange={(e) => {
+              select(e.target.value as MemoryChannel)
+              fail('')
+            }}
+          >
+            <option value="builtin">{mcpLabels.builtin}</option>
+            <option value="codex" disabled={!info.codex}>
+              {mcpLabels.codex}
+            </option>
+          </select>
+          <span className={'tag ' + (linked ? 's-accepted' : '')}>
+            {pending ? '正在校验' : linked ? '连接已验证' : info[selected] ? '可连接' : '待配置'}
+          </span>
+          <div className="spacer" />
+          <button className="btn" disabled={pending} onClick={connect}>
+            <RefreshCw className={pending ? 'spin' : ''} size={15} />
+            {linked ? '重新连接' : '一键连接'}
+          </button>
+        </div>
+        {source && <Path path={source.path} />}
+        <small>只保存本人确认的规则和经验。写前校验，写后回读。不会收集其他应用的对话。</small>
+        {error && (
+          <div className="notice warn" role="alert">
+            {error}
+          </div>
+        )}
+        {!info.codex && <small>没有检测到本机 Codex 的 obsidian_memory 配置，可直接使用内置服务。</small>}
+      </div>
     </Section>
   )
 }
@@ -214,9 +279,14 @@ export function KnowledgeSettings() {
     tryRun(async () => {
       work(true)
       try {
-        await call('scanTools')
+        const latest = await call('scanTools')
         await refresh()
-        toast('工具检测已完成')
+        toast(
+          'Obsidian ' +
+            (latest.obsidian ? '已检测' : '未找到') +
+            ' · CodeGraph ' +
+            (latest.graph ? '已检测' : '未找到'),
+        )
       } finally {
         work(false)
       }
@@ -288,18 +358,18 @@ export function KnowledgeSettings() {
                 </button>
                 {!path && (
                   <>
-                    <small>请自行安装后连接</small>
+                    <small>安装后连接</small>
                     <button
                       className="bare accent"
                       onClick={() => tryRun(() => call('appSite', obs ? 'obsidian' : 'codegraph'))}
                     >
                       去官网安装
                     </button>
-                    <button className="btn" disabled={pending} onClick={check}>
-                      一键连接
-                    </button>
                   </>
                 )}
+                <button className="btn" aria-label={title + ' 一键连接'} disabled={pending} onClick={check}>
+                  一键连接
+                </button>
                 {(!path || !obs) && (
                   <button className="bare muted" onClick={() => modal(<Install tool={key} />)}>
                     <Download size={15} />
@@ -318,6 +388,7 @@ export function KnowledgeSettings() {
           )
         })}
       </Section>
+      <MemoryService />
       <Section title="开发时自动处理">
         <div className="picker pref-memory">
           <CheckBox value={preferences.autoRecall} onChange={(v) => set({ autoRecall: v })}>
@@ -353,8 +424,13 @@ export function KnowledgeSettings() {
     </>
   )
 }
-function WriteNote({ projectId }: { projectId: string }) {
-  const { state, modal, toast } = useApp()
+export function WriteNote({ projectId, initial }: { projectId?: string; initial?: Partial<NewMemory> }) {
+  const { state, modal, toast, refresh } = useApp()
+  const { memoryConnection: info, sources } = state.intelligence
+  const [target, pickTarget] = useState<MemoryChannel | 'local'>(
+    info.target === 'codex' || info.builtin ? info.target : 'local',
+  )
+  const source = sources.find((r) => r.type === (target === 'codex' ? 'codex' : 'private'))
   const [d, set] = useState<NewMemory>({
     title: '',
     text: '',
@@ -362,15 +438,22 @@ function WriteNote({ projectId }: { projectId: string }) {
     kind: projectId ? 'project' : 'shared',
     projectId,
     role: state.options.role,
+    ...initial,
   })
   const [error, fail] = useState(''),
     [busy, work] = useState(false)
   const submit = async () => {
     work(true)
     try {
-      await call('memoryNote', d)
+      if (!source || source.mode === 'off' || !source.available)
+        throw Error('记忆库未启用，请先在记忆与图谱核对。')
+      const result =
+        target === 'local'
+          ? { hit: await call('memoryNote', d), duplicate: false }
+          : await call('saveMemory', { note: d, target, sourceId: source.id, confirmed: true })
+      await refresh()
       modal(null)
-      toast('已保存到工作台个人记忆。')
+      toast(result.duplicate ? '这条记忆已存在，已核对原文。' : '已保存到' + result.hit.source + '。')
     } catch (e) {
       fail((e as Error).message)
       work(false)
@@ -379,10 +462,12 @@ function WriteNote({ projectId }: { projectId: string }) {
   return (
     <Dialog
       title="新增个人记忆"
-      onClose={() => modal(null)}
+      onClose={() => {
+        if (!busy) modal(null)
+      }}
       footer={
         <>
-          <button className="btn" onClick={() => modal(null)}>
+          <button className="btn" disabled={busy} onClick={() => modal(null)}>
             取消
           </button>
           <button
@@ -390,15 +475,31 @@ function WriteNote({ projectId }: { projectId: string }) {
             disabled={!d.title.trim() || !d.text.trim() || busy}
             onClick={submit}
           >
-            保存记忆
+            {busy ? '校验并保存中…' : '保存记忆'}
           </button>
         </>
       }
     >
       <label>
+        保存位置
+        <select
+          aria-label="保存位置"
+          value={target}
+          className="input"
+          disabled={busy}
+          onChange={(e) => pickTarget(e.target.value as typeof target)}
+        >
+          {(info.codex || target === 'codex') && <option value="codex">{mcpLabels.codex}</option>}
+          {info.builtin && <option value="builtin">{mcpLabels.builtin}</option>}
+          <option value="local">工作台个人记忆 · 直接写入 Markdown</option>
+        </select>
+      </label>
+      {source && <Path path={source.path} />}
+      <label>
         适用范围
         <select
           className="input"
+          aria-label="适用范围"
           value={d.kind}
           onChange={(e) => set({ ...d, kind: e.target.value as NewMemory['kind'] })}
         >
@@ -415,6 +516,7 @@ function WriteNote({ projectId }: { projectId: string }) {
           岗位
           <select
             className="input"
+            aria-label="岗位"
             value={d.role}
             onChange={(e) => set({ ...d, role: e.target.value as Role })}
           >
@@ -468,13 +570,59 @@ function WriteNote({ projectId }: { projectId: string }) {
           onChange={(e) => set({ ...d, text: e.target.value })}
         />
       </label>
-      <small>仅新建 Markdown 文件，不改已有笔记和全局配置。请勿输入凭据、身份信息或客户机密。</small>
+      <small>
+        只新建笔记，不改已有规则和应用配置。请勿保存个人信息、凭据、客户机密或完整对话。
+        {target !== 'local' ? '正文最多 1800 字。' : ''}
+      </small>
       {error && (
         <div role="alert" className="notice warn">
           {error}
         </div>
       )}
     </Dialog>
+  )
+}
+export function declaredHabit(text: string) {
+  const match =
+    /^\s*(?:请|麻烦)?(?:帮我)?(?:记住|记下|保存为(?:个人)?(?:习惯|规则|记忆)|\/记住)(?:以下(?:规则|内容))?[：:\s，,]+([^\r\n]{2,360})\s*$/u.exec(
+      text,
+    )
+  if (!match) return
+  return {
+    title: '个人习惯 · ' + match[1].slice(0, 32),
+    text: match[1],
+    tags: '开发习惯',
+    kind: 'rule' as const,
+  }
+}
+export function RememberTask({ task }: { task: Task }) {
+  const { state, modal, tryRun } = useApp()
+  const pending = state.collector?.inbox.find((item) => item.taskId === task.id && item.state === 'pending')
+  const habit = declaredHabit(task.attempts.at(-1)?.prompt || '')
+  if (!habit && task.status !== 'accepted') return null
+  return (
+    <button
+      className="btn"
+      onClick={() =>
+        tryRun(async () => {
+          const draft = pending ? (await call('taskLesson', task.id)).draft : undefined
+          const initial =
+            habit ||
+            (draft
+              ? {
+                  title: draft.name.slice(0, 75),
+                  text: draft.content.slice(0, 1800),
+                  tags: draft.tags,
+                  role: draft.role,
+                }
+              : undefined)
+          modal(<WriteNote projectId={task.project.id} initial={initial} />)
+        })
+      }
+    >
+      <BookMarked size={15} />
+      {habit ? '记为开发习惯' : pending ? '核对并保存个人经验' : '记录个人经验'}
+    </button>
   )
 }
 export function MemoryPage() {
@@ -739,7 +887,7 @@ function GuideDialog({ p, id }: { p: Project; id: string }) {
 export function GraphPanel({ p }: { p: Project }) {
   const { state, refresh, modal, ask, tryRun, toast } = useApp()
   const setup = state.intelligence.setups[p.id],
-    g = setup?.index
+    g = setup?.index || state.intelligence.linkedGraphs[p.id]
   const [q, set] = useState(''),
     [hits, found] = useState<SymbolHit[]>(),
     [busy, work] = useState(false)
@@ -793,25 +941,48 @@ export function GraphPanel({ p }: { p: Project }) {
         <h2>工程初始化与图谱</h2>
         {setup && <span className="tag">{roles[setup.role]}</span>}
         <div className="spacer" />
+        {!setup && (
+          <button
+            className="btn compact"
+            disabled={busy}
+            onClick={() =>
+              tryRun(async () => {
+                work(true)
+                try {
+                  await call('linkGraph', p.id)
+                  found(undefined)
+                  await refresh()
+                  toast('已检查已有索引，未修改工程文档。')
+                } finally {
+                  work(false)
+                }
+              })
+            }
+          >
+            {g ? '刷新已有图谱' : '连接已有图谱'}
+          </button>
+        )}
         <button className="bare accent" onClick={initialize}>
           {setup ? '补齐文档' : '初始化工程'}
         </button>
       </div>
-      {setup ? (
+      {setup || g ? (
         <>
-          <div className="actions wrap">
-            <button className="btn compact" onClick={() => modal(<GuideDialog p={p} id="AGENTS.md" />)}>
-              <FileText size={15} />
-              查看工程文档
-            </button>
-            <button className="bare" onClick={() => tryRun(() => call('graphDocumentFolder', p.id))}>
-              <FolderOpen size={15} />
-              打开文档目录
-            </button>
-            <small>
-              已生成 {setup.created.length} 项 · 保留 {setup.kept.length} 项
-            </small>
-          </div>
+          {setup && (
+            <div className="actions wrap">
+              <button className="btn compact" onClick={() => modal(<GuideDialog p={p} id="AGENTS.md" />)}>
+                <FileText size={15} />
+                查看工程文档
+              </button>
+              <button className="bare" onClick={() => tryRun(() => call('graphDocumentFolder', p.id))}>
+                <FolderOpen size={15} />
+                打开文档目录
+              </button>
+              <small>
+                已生成 {setup.created.length} 项 · 保留 {setup.kept.length} 项
+              </small>
+            </div>
+          )}
           <div className="graph-meta">
             <div className="flex wrap">
               <strong>CodeGraph {g?.version}</strong>
@@ -837,25 +1008,27 @@ export function GraphPanel({ p }: { p: Project }) {
                 {g?.files || 0} 文件 · {g?.nodes || 0} 节点 · {g?.edges || 0} 关系
               </small>
               <div className="spacer" />
-              <button
-                className="bare accent"
-                disabled={busy}
-                onClick={() =>
-                  tryRun(async () => {
-                    work(true)
-                    try {
-                      await call('syncGraph', p.id)
-                      found(undefined)
-                      await refresh()
-                    } finally {
-                      work(false)
-                    }
-                  })
-                }
-              >
-                <RefreshCw size={14} className={busy ? 'spin' : ''} />
-                同步图谱
-              </button>
+              {setup && (
+                <button
+                  className="bare accent"
+                  disabled={busy}
+                  onClick={() =>
+                    tryRun(async () => {
+                      work(true)
+                      try {
+                        await call('syncGraph', p.id)
+                        found(undefined)
+                        await refresh()
+                      } finally {
+                        work(false)
+                      }
+                    })
+                  }
+                >
+                  <RefreshCw size={14} className={busy ? 'spin' : ''} />
+                  同步图谱
+                </button>
+              )}
             </div>
             <small>
               {g?.info} {g && stamp(g.at, true)} {g?.languages.join(' / ')}
@@ -902,7 +1075,7 @@ export function GraphPanel({ p }: { p: Project }) {
           )}
         </>
       ) : (
-        <p className="muted">现有工程仍保持原样。初始化后可检索代码和查看项目文档。</p>
+        <p className="muted">已有图谱可以直接连接和查询，无需重新初始化。</p>
       )}
     </section>
   )

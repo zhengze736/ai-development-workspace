@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useSyncExternalStore } from 'react'
+import { orcaCache } from './orca-cache'
 import {
   ChevronRight,
   GitBranch,
@@ -13,7 +14,7 @@ import { call, Dialog, Empty, Path, Section, stamp, Title, useApp } from './ui'
 import { StartTracking, TrackButton } from './task-actions'
 import { ClientButton } from './client-access'
 
-function Tree({ tree }: { tree: OrcaTree }) {
+function Tree({ tree, stale }: { tree: OrcaTree; stale: boolean }) {
   const { state, refresh, ask, toast, go } = useApp()
   const matches = state.projects.filter((p) => p.orca?.tree === tree.key)
   const [scope, select] = useState(
@@ -74,7 +75,9 @@ function Tree({ tree }: { tree: OrcaTree }) {
         )}
       </div>
       <Path path={tree.path} />
-      {tree.warning ? (
+      {stale ? (
+        <small>上次读取的工作树</small>
+      ) : tree.warning ? (
         <small className="scope-warning">{tree.warning}</small>
       ) : (
         <div className="orca-bind">
@@ -181,37 +184,17 @@ function ChooseTree({ task, data }: { task: OrcaTask; data: OrcaView }) {
   )
 }
 
+const cache = orcaCache(
+  (mode) => call('orcaList', mode),
+  (at) => call('orcaTasks', at),
+)
 export function OrcaPage() {
   const { modal, state, go } = useApp()
-  const [data, set] = useState<OrcaView>(),
-    [error, fail] = useState(''),
-    [tick, refresh] = useState(0),
-    [busy, wait] = useState(true)
+  const { data, error, busy, stage } = useSyncExternalStore(cache.subscribe, cache.snapshot)
   useEffect(() => {
-    let live = true
-    wait(true)
-    fail('')
-    set(undefined)
-    void call('orcaList')
-      .then(async (v) => {
-        if (!live) return
-        set(v)
-        const full = await call('orcaTasks', v.at).catch(() => ({
-          ...v,
-          notices: [...v.notices, '编排任务读取失败，请刷新重试。'],
-        }))
-        if (live) set(full)
-      })
-      .catch((e) => {
-        if (live) fail(e.message)
-      })
-      .finally(() => {
-        if (live) wait(false)
-      })
-    return () => {
-      live = false
-    }
-  }, [tick])
+    void cache.refresh()
+  }, [])
+  const stale = !!error || stage === 'link'
   return (
     <div className="bank">
       <Title
@@ -227,23 +210,24 @@ export function OrcaPage() {
             : '从本机 Orca 读取项目、工作树和编排任务'
         }
       >
-        <button className="btn" disabled={busy} onClick={() => refresh((v) => v + 1)}>
+        <button className="btn" disabled={busy} onClick={() => void cache.refresh(true)}>
           <RefreshCw size={15} className={busy ? 'spin' : ''} />
-          {error ? '一键连接' : '刷新清单'}
+          {busy ? (stage === 'tasks' ? '读取任务中' : '正在连接…') : error ? '一键连接' : '刷新清单'}
         </button>
       </Title>
+
       {busy && !data && (
         <div className="panel padded" role="status">
-          正在读取本机 Orca…
+          正在连接本机 Orca，应用未启动时会自动打开。
         </div>
       )}
-      {error && (
+      {error && !data && !busy && (
         <div className="panel">
           <Empty
             icon={FolderGit2}
-            title="暂时无法连接 Orca"
+            title={error.includes('未找到本机') ? '尚未检测到 Orca' : '暂时无法连接 Orca'}
             detail={
-              error + ' 如未安装，请先通过公司提供的渠道安装并登录，再点一键连接。眼下仍可使用本机工程。'
+              error.includes('未找到本机') ? '请通过公司渠道安装 Orca 并完成登录，再点一键连接。' : error
             }
           >
             <button className="btn" onClick={() => go({ screen: 'projects' })}>
@@ -251,6 +235,11 @@ export function OrcaPage() {
             </button>
           </Empty>
         </div>
+      )}
+      {data && error && (
+        <p className="notice warn" role="status">
+          {error} 当前保留上次清单，重连后可继续关联。
+        </p>
       )}
       {data?.notices.map((n) => (
         <p key={n} className="notice warn">
@@ -266,7 +255,7 @@ export function OrcaPage() {
                 return (
                   <Section key={repo.id} title={repo.name} action={<small>{trees.length} 棵工作树</small>}>
                     {trees.map((tree) => (
-                      <Tree key={tree.key} tree={tree} />
+                      <Tree key={tree.key} tree={tree} stale={stale} />
                     ))}
                     {!trees.length && <p className="padded muted">无可用的本机工作树。</p>}
                   </Section>
@@ -280,7 +269,7 @@ export function OrcaPage() {
           </div>
           <div className="bank-side">
             <Section title="编排任务" action={<small>{busy ? '读取中…' : data.tasks.length + ' 项'}</small>}>
-              {busy ? (
+              {busy && !data.tasks.length ? (
                 <p className="padded muted" role="status">
                   正在查询编排任务，已可关联工程。
                 </p>
@@ -297,6 +286,7 @@ export function OrcaPage() {
                     <button
                       className="use-row"
                       key={task.key}
+                      disabled={stale && !linked}
                       onClick={() =>
                         linked
                           ? go({ screen: 'task', id: linked.id })

@@ -8,8 +8,9 @@ import type { Brain } from '../shared/organize'
 import { TaskHandoff } from './handoff'
 import { WritePractice } from './asset-bank'
 import { DeleteTask, LegacyCodex, TrackButton } from './task-actions'
+import { retryPolicy, connectionTitle } from '../shared/retry'
 import { AntigravityDraft } from './antigravity-draft'
-import { RecallPreview, ContextResult } from './memory'
+import { RecallPreview, ContextResult, RememberTask } from './memory'
 import { draftFor } from './settings'
 import appMark from '../brand/AI-Development-Workspace-Icon.svg'
 import { roleLabel, providers, supportsDesktop, isGreeting, type Provider } from '../shared/workspace'
@@ -537,6 +538,7 @@ export function TaskView() {
   const [input, write] = useState('')
   const [executor, chooseAI] = useState<Provider>()
   const [checking, check] = useState(false)
+  const [reconnecting, connecting] = useState(false)
   const load = useCallback(async () => {
     const data = await call('task', id)
     const seq = round || data.attempts.length
@@ -590,16 +592,37 @@ export function TaskView() {
   const linkedCodex = native && provider === 'codex' && !!conversation?.id && !stayHere
   const agySession = provider === 'antigravity' && !!a.cliSession?.id
   const script = t.input.script
+  const settings = state.projects.find((p) => p.id === t.project.id)
+  const canRetry =
+    settings && latest && provider === (a.provider || t.input.provider || 'codex')
+      ? retryPolicy(t, a)
+      : undefined
+  const receiptTitle = connectionTitle(conversation, working && latest, canRetry)
+  const needsConnection =
+    native &&
+    provider === 'deepseek' &&
+    latest &&
+    !working &&
+    ['failed', 'paused', 'interrupted'].includes(a.status)
+  const reconnect = () =>
+    tryRun(async () => {
+      connecting(true)
+      try {
+        toast(await call('deepseekExtension', 'connect'))
+        await refresh()
+      } finally {
+        connecting(false)
+      }
+    })
   const canCheck =
     !working &&
     ['review', 'blocked', 'accepted', 'rejected'].includes(t.status) &&
     a.checks.some((c) => c.kind === 'agent' && c.status === 'pass') &&
     !a.checks.some((c) => c.kind === 'agent' && c.status !== 'pass')
-  const settings = state.projects.find((p) => p.id === t.project.id)
-  async function next(recheck: boolean) {
+  async function next(recheck: boolean, retry = false) {
     const check = script ? (await call('scripts', t.project.id)).find((s) => s.name === script) : undefined
     if (script && !check) throw Error('项目脚本缺失，请恢复后继续或新建任务。')
-    const followup = input || (t.verdict?.type === 'rejected' ? t.verdict.note : '')
+    const followup = retry ? a.prompt : input || (t.verdict?.type === 'rejected' ? t.verdict.note : '')
     const recall =
       recheck || plain
         ? null
@@ -608,35 +631,54 @@ export function TaskView() {
             request: (t.input.request + '\n' + followup).trim(),
             role: t.input.role,
           })
-    const selection = recall ? { token: recall.token, ids: recall.hits.map((h) => h.id) } : undefined
+    const priorIds = retry && a.context ? new Set(a.context.snippets.map((h) => h.id)) : null
+    const selection = recall
+      ? {
+          token: recall.token,
+          ids: recall.hits.filter((h) => !priorIds || priorIds.has(h.id)).map((h) => h.id),
+        }
+      : undefined
     ask({
-      title: recheck
-        ? '重新执行检查？'
-        : (native && conversation?.id) || agySession
-          ? '发送到 ' + appName + ' 原对话？'
-          : plain
-            ? '发送消息？'
-            : '继续这条任务？',
+      title: retry
+        ? '将第 ' + a.seq + ' 轮原文重新发送给 ' + providers[a.provider || t.input.provider || 'codex'] + '？'
+        : recheck
+          ? '重新执行检查？'
+          : (native && conversation?.id) || agySession
+            ? '发送到 ' + appName + ' 原对话？'
+            : plain
+              ? '发送消息？'
+              : '继续这条任务？',
       body: (
         <>
           <p>
-            {recheck
-              ? '只复查当前版本，不调用模型。将保存为新一轮，原记录继续保留。'
-              : linkedCodex
-                ? '如果 Codex 仍在使用原对话，工作台将保留这条补充，不会新建分支。也可直接在 Codex 中输入。'
-                : (native && conversation?.id) || agySession
-                  ? plain
-                    ? '仅把补充消息发到原对话，保持只读。'
-                    : '使用相同的项目目录和会话编号发送本轮补充。请先确认应用中没有正在执行的操作。'
-                  : plain
-                    ? '将发送本轮原文，不带工作流或验收条件。'
-                    : '将沿用项目、原需求和资料版本，并结合现有文件及最近几轮记录，使用 ' +
-                      providers[provider] +
-                      ' 重新执行。请核对当前资料可用于该模型。'}
+            {retry
+              ? canRetry === 'verify'
+                ? '上次发送结果不确定。请先在客户端确认没有执行这条消息，再重发。'
+                : '沿用原项目和本轮原文，重新核对资料后发送一次。保留原失败记录。'
+              : recheck
+                ? '只复查当前版本，不调用模型。将保存为新一轮，原记录继续保留。'
+                : linkedCodex
+                  ? '如果 Codex 仍在使用原对话，工作台将保留这条补充，不会新建分支。也可直接在 Codex 中输入。'
+                  : (native && conversation?.id) || agySession
+                    ? plain
+                      ? '仅把补充消息发到原对话，保持只读。'
+                      : '使用相同的项目目录和会话编号发送本轮补充。请先确认应用中没有正在执行的操作。'
+                    : plain
+                      ? '将发送本轮原文，不带工作流或验收条件。'
+                      : '将沿用项目、原需求和资料版本，并结合现有文件及最近几轮记录，使用 ' +
+                        providers[provider] +
+                        ' 重新执行。请核对当前资料可用于该模型。'}
           </p>
           {native && !!recall?.hits.length && <small>勾选的记忆会保存在 {appName} 原对话中。</small>}
           {recall && selection && <RecallPreview data={recall} selection={selection} />}
-          {input && !recheck && <div className="note">{input}</div>}
+          {retry ? (
+            <>
+              <b>{t.project.name}</b>
+              <div className="note">{a.prompt}</div>
+            </>
+          ) : (
+            input && !recheck && <div className="note">{input}</div>
+          )}
           {check && (
             <div className="notice warn">
               将以本机用户身份执行项目脚本 npm run {check.name}。<code>{check.body}</code>
@@ -644,9 +686,23 @@ export function TaskView() {
           )}
         </>
       ),
-      confirm: recheck ? '执行检查' : '确认继续',
+      confirm: retry
+        ? canRetry === 'verify'
+          ? '确认未执行并重发'
+          : '确认重新发送'
+        : recheck
+          ? '执行检查'
+          : '确认继续',
       accept: async () => {
-        if (recheck) await call('recheck', { id, approval: check?.fingerprint })
+        if (retry)
+          await call('retryTask', {
+            id,
+            seq: a.seq,
+            approval: check?.fingerprint,
+            recall: selection,
+            confirmedUnsent: canRetry === 'verify',
+          })
+        else if (recheck) await call('recheck', { id, approval: check?.fingerprint })
         else
           await call('continue', {
             id,
@@ -655,7 +711,7 @@ export function TaskView() {
             recall: selection,
             approval: check?.fingerprint,
           })
-        write('')
+        if (!retry) write('')
         pick(0)
         show(recheck ? '验收' : '对话')
         await refresh()
@@ -763,52 +819,79 @@ export function TaskView() {
           <div className="col">
             <b>
               {appName} ·{' '}
-              {pendingReply
-                ? '原执行未完整交接'
-                : codexBusy && !latest
-                  ? '当前轮次执行中'
-                  : handingOff
-                    ? conversation?.linked
-                      ? '已请求打开对话'
-                      : '正在交接对话'
-                    : conversation?.occupied
-                      ? '本轮未发送'
-                      : conversation?.sent
-                        ? a.reply
-                          ? '已收到回复'
-                          : '消息已发送'
-                        : conversation?.id
-                          ? '已关联对话'
-                          : conversation?.opened
-                            ? '正在连接应用'
-                            : working
-                              ? '正在准备项目'
-                              : '尚未关联对话'}
+              {receiptTitle ||
+                (pendingReply
+                  ? '原执行未完整交接'
+                  : codexBusy && !latest
+                    ? '当前轮次执行中'
+                    : handingOff
+                      ? conversation?.linked
+                        ? '已请求打开对话'
+                        : '正在交接对话'
+                      : conversation?.occupied
+                        ? '本轮未发送'
+                        : conversation?.sent
+                          ? a.reply
+                            ? '已收到回复'
+                            : '消息已发送'
+                          : conversation?.id
+                            ? '已关联对话'
+                            : conversation?.opened
+                              ? '正在连接应用'
+                              : working
+                                ? '正在准备项目'
+                                : '尚未关联对话')}
             </b>
             <small>
-              {conversation?.warning ||
-                (codexBusy
-                  ? conversation?.linked
-                    ? '已释放会话，工作台正在核对结果。'
-                    : t.status === 'stopping'
-                      ? '正在停止本轮并释放会话。'
-                      : stayHere
-                        ? '正在等待 Codex 回复，本轮结束后留在工作台。'
-                        : '本轮由工作台执行，收到回复并释放会话后自动打开 Codex。'
-                  : conversation?.occupied
-                    ? '请在 Codex 中继续这段对话，或离开占用它的窗口后再试。'
-                    : conversation?.id
-                      ? conversation?.sent && !a.reply && !working
-                        ? '请先在应用中核实结果，避免重复发送。'
-                        : linkedCodex
-                          ? '可在 Codex 继续，回来后点“刷新对话”查看最新消息。'
-                          : stayHere
-                            ? '可在这里追问，也可进入 Codex 继续。'
-                            : '可直接在应用中继续对话。这里只记录通过工作台发起的轮次。'
-                      : '同一项目目录，使用应用中的登录和会话。')}
+              {canRetry === 'verify'
+                ? '请先在客户端核对是否执行。确认没有执行后，可重发本轮原文。'
+                : canRetry === 'unsent'
+                  ? '本轮没有投递。可直接重发，无需重新输入。'
+                  : working && latest && conversation?.delivery === 'reconnecting'
+                    ? '只恢复本轮消息回执，不会重复提交。'
+                    : working &&
+                        latest &&
+                        conversation?.delivery === 'connecting' &&
+                        conversation.connectAttempt
+                      ? '正在等待应用就绪，尚未发送消息。'
+                      : conversation?.warning ||
+                        (codexBusy
+                          ? conversation?.linked
+                            ? '已释放会话，工作台正在核对结果。'
+                            : t.status === 'stopping'
+                              ? '正在停止本轮并释放会话。'
+                              : stayHere
+                                ? '正在等待 Codex 回复，本轮结束后留在工作台。'
+                                : '本轮由工作台执行，收到回复并释放会话后自动打开 Codex。'
+                          : conversation?.occupied
+                            ? '请在 Codex 中继续这段对话，或离开占用它的窗口后再试。'
+                            : conversation?.id
+                              ? conversation?.sent && !a.reply && !working
+                                ? '请先在应用中核实结果，避免重复发送。'
+                                : linkedCodex
+                                  ? '可在 Codex 继续，回来后点“刷新对话”查看最新消息。'
+                                  : stayHere
+                                    ? '可在这里追问，也可进入 Codex 继续。'
+                                    : '可直接在应用中继续对话。这里只记录通过工作台发起的轮次。'
+                              : '同一项目目录，使用应用中的登录和会话。')}
             </small>
           </div>
           <div className="spacer" />
+          {canRetry && (
+            <button
+              className="btn primary"
+              disabled={reconnecting}
+              onClick={() => tryRun(() => next(false, true))}
+            >
+              <RefreshCw size={15} />
+              重新发送
+            </button>
+          )}
+          {needsConnection && (
+            <button className="btn" disabled={reconnecting} onClick={reconnect}>
+              {reconnecting ? '连接中…' : '重新连接'}
+            </button>
+          )}
           {conversation?.occupied && !working && (
             <button
               className="btn"
@@ -824,8 +907,8 @@ export function TaskView() {
           )}
           {conversation?.id && (
             <button
-              disabled={codexBusy}
-              className="btn primary"
+              disabled={codexBusy || reconnecting}
+              className={canRetry ? 'btn' : 'btn primary'}
               onClick={() => tryRun(async () => toast(await call('openConversation', { id, seq: a.seq })))}
             >
               <ArrowUpRight size={16} />
@@ -883,6 +966,20 @@ export function TaskView() {
               转到反重力应用
             </button>
           )}
+        </div>
+      )}
+      {!native && canRetry && (
+        <div className="native-conversation" role="status">
+          <div className="col">
+            <b>
+              {providers[a.provider || t.input.provider || 'codex']} · {receiptTitle}
+            </b>
+            <small>请先核对执行记录，确认没有执行后再重发。</small>
+          </div>
+          <button className="btn primary" onClick={() => tryRun(() => next(false, true))}>
+            <RefreshCw size={15} />
+            重新发送
+          </button>
         </div>
       )}
       {a.reason && a.reason !== conversation?.warning && (
@@ -1018,12 +1115,19 @@ export function TaskView() {
                 onClick={() => tryRun(() => next(false))}
               >
                 {t.status === 'paused' ? <Play size={15} /> : <ArrowUp size={15} />}
-                {(native && conversation?.id) || agySession ? '发到原对话' : plain ? '发送消息' : '继续执行'}
+                {(native && conversation?.id) || agySession
+                  ? '发到原对话'
+                  : canRetry && native
+                    ? '发送补充'
+                    : plain
+                      ? '发送消息'
+                      : '继续执行'}
               </button>
             </div>
           )}
         </div>
         <div className="task-side">
+          {!working && latest && settings && <RememberTask task={t} />}
           {pending && latest && tab !== '验收' && (
             <button className="go-review" onClick={() => show('验收')}>
               <ShieldCheck size={18} />

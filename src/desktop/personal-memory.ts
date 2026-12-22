@@ -22,6 +22,8 @@ import {
   type NewMemory,
   type Source,
   type SourceMode,
+  type MemoryChannel,
+  type MemoryConnection,
   type Preferences,
   type RecallRequest,
   type Selection,
@@ -31,6 +33,7 @@ import { roles, type Role } from '../shared/workspace'
 import type { Project } from '../shared/model'
 import { projectFolder } from './collaboration'
 import type { Library } from './library'
+import { configuredAddress, executeNote, memoryRuntime } from './obsidian-bridge'
 
 const SEP = 'Codex-Memory'
 const lower = (s: string) => s.normalize('NFKC').toLowerCase()
@@ -124,6 +127,22 @@ export class PersonalMemory {
   private tokens = new Map<string, Cache>()
   private roots: Source[] = []
   private dir: string
+  private pending = false
+  private codexConfigured = false
+  private bundled = false
+  private last?: Pick<MemoryConnection, 'linked' | 'checkedAt' | 'error'>
+  get busy() {
+    return this.pending
+  }
+  get connection(): MemoryConnection {
+    const saved = this.db.get<MemoryChannel>('setting', 'memoryChannel')
+    return {
+      target: saved || (this.codexConfigured ? 'codex' : 'builtin'),
+      builtin: this.bundled,
+      codex: this.codexConfigured,
+      ...this.last,
+    }
+  }
   constructor(
     private db: Store,
     lib: Library,
@@ -208,6 +227,15 @@ export class PersonalMemory {
     for (const r of registeredDirs) add(r.path, 'obsidian', basename(r.path), 'search')
     for (const s of this.db.list<Source>('vault')) add(s.path, 'linked', s.name, 'search')
     this.roots = [...sources.values()]
+    this.last = undefined
+    const runtime = memoryRuntime(this.env)
+    this.bundled = existsSync(runtime.module) && existsSync(runtime.node) && existsSync(runtime.manifest)
+    try {
+      this.codexConfigured =
+        this.roots.some((s) => s.type === 'codex' && s.available) && !!configuredAddress(this.env)
+    } catch {
+      this.codexConfigured = false
+    }
   }
   get sources() {
     return this.roots
@@ -466,8 +494,7 @@ export class PersonalMemory {
     this.tokens.delete(selection.token)
     return selected
   }
-  write(data: NewMemory) {
-    const src = this.roots.find((s) => s.type === 'private')!
+  private buildNote(data: NewMemory, src: Source, stable = false) {
     if (src.mode === 'off') throw Error('请先启用工作台个人记忆。')
     const title = field(data.title, 75, '标题'),
       text = field(data.text, 7000, '正文'),
@@ -493,7 +520,20 @@ export class PersonalMemory {
       default:
         throw Error('无效分类。')
     }
-    const rel = SEP + '/' + scope + '/' + titleDir(title) + '-' + randomUUID().slice(0, 8) + '.md'
+    if (
+      stable &&
+      (text.length > 1800 ||
+        raw.split('\n').length > 32 ||
+        scrub(raw) !== raw ||
+        /\b(?:bearer|credential|secret|token|cookie|api[_ -]?key)\b\s*[:=： ]\s*\S+|(?:[A-Za-z]:[\\/]|(?:^|\s)\/(?:home|Users|etc|private|var)\/|\\\\[^\\\s]+\\)|[\u202a-\u202e\u2066-\u2069]|(?:\x60{3}|~~~|<script|!\[\[)|\b1[3-9]\d{9}\b|[a-z0-9+/=_-]{40,}/im.test(
+          raw,
+        ))
+    )
+      throw Error('请仅保存简短经验，移除凭据、个人信息、本机路径、长代码和日志。')
+    const suffix = stable
+      ? digest(JSON.stringify([title, text, tags])).slice(0, 16)
+      : randomUUID().slice(0, 8)
+    const rel = SEP + '/' + scope + '/' + (stable ? 'ADW-' : '') + titleDir(title) + '-' + suffix + '.md'
     const note = [
       '# ' + title,
       '',
@@ -515,11 +555,83 @@ export class PersonalMemory {
       data.role,
     )
     if (!hit) throw Error('请输入可检索的正文。')
+    return { rel, note, hit: hit.hit }
+  }
+  write(data: NewMemory) {
+    const src = this.roots.find((s) => s.type === 'private')!
+    const { rel, note, hit } = this.buildNote(data, src)
     const file = safeChild(src.path, rel)
     ensure(dirname(file))
     writeFileSync(file, note, { flag: 'wx' })
     newest(this.notes, 350)
-    this.notes.set(hit.hit.id, hit.hit)
-    return hit.hit
+    this.notes.set(hit.id, hit)
+    return hit
+  }
+  private target(channel: MemoryChannel) {
+    if (!['codex', 'builtin'].includes(channel)) throw Error('请选择记忆服务。')
+    const source = this.roots.find((r) => r.type === (channel === 'codex' ? 'codex' : 'private'))
+    if (!source || source.mode === 'off' || !source.available)
+      throw Error('该记忆库不可用或已停用。请重新检测。')
+    if (channel === 'codex' && !this.codexConfigured)
+      throw Error('未识别本机 Codex Obsidian MCP，请核对本机配置。')
+    return source
+  }
+  private async use<T>(channel: MemoryChannel, work: () => Promise<T>) {
+    if (this.db.readOnly || this.pending) throw Error('记忆库只读或正在处理上一次操作。')
+    this.pending = true
+    try {
+      const value = await work()
+      this.last = { linked: channel, checkedAt: Date.now() }
+      this.db.set('setting', 'memoryChannel', channel)
+      return value
+    } catch (e) {
+      const message =
+        e instanceof Error &&
+        /^(?:请|记忆|未|仅|笔记|同名|目标|内置|本机|无法|确认|Obsidian|MCP|该记忆库)/.test(e.message)
+          ? redact(e.message).slice(0, 160)
+          : '记忆服务没有响应，请在记忆与图谱中重新连接。'
+      this.last = { error: message }
+      throw Error(message)
+    } finally {
+      this.pending = false
+    }
+  }
+  async connect(channel: MemoryChannel) {
+    await this.use(channel, async () => {
+      this.reload()
+      const source = this.target(channel)
+      await executeNote(channel, this.env, source)
+      if (this.target(channel).id !== source.id) throw Error('记忆库已变化，请重连。')
+    })
+    return this.connection
+  }
+  async writeMcp(data: import('../shared/knowledge').KnowledgeCommands['saveMemory'][0]) {
+    if (data.confirmed !== true) throw Error('请先确认保存范围和正文。')
+    return this.use(data.target, async () => {
+      const source = this.target(data.target)
+      if (source.id !== data.sourceId) throw Error('记忆目标已变化，请重新选择。')
+      const prepared = this.buildNote(data.note, source, true)
+      const current = () => {
+        if (this.target(data.target).id !== source.id || this.source(source.id).mode === 'off')
+          throw Error('记忆库已停用，未发起写入。')
+        if (data.note.kind === 'project') this.db.project(data.note.projectId || '')
+      }
+      const result = await executeNote(data.target, this.env, source, prepared, current)
+      const saved = readSmall(safeChild(source.path, prepared.rel))
+      if (digest(saved) !== result.hash) throw Error('记忆内容已变化，请核对笔记。')
+      const item = this.match(
+        source,
+        prepared.rel,
+        saved,
+        '',
+        data.note.projectId ? this.db.project(data.note.projectId) : undefined,
+        data.note.role,
+      )
+      if (!item) throw Error('笔记尚不可检索，请核对原文件。')
+      newest(this.notes, 350)
+      this.notes.set(item.hit.id, item.hit)
+      this.tokens.clear()
+      return { hit: item.hit, duplicate: result.existed }
+    })
   }
 }

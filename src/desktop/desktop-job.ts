@@ -17,6 +17,7 @@ export type DesktopJob = {
   codexProtocol?: () => boolean
   signal: AbortSignal
   open: OpenApplication
+  launchDeepSeek?: () => Promise<boolean>
   run: Execute
   log: (text: string) => void
   progress: (receipt: Partial<Conversation>) => void

@@ -58,6 +58,8 @@ export type Connection = {
   models: string[]
   verifiedAt?: number
   desktopAt?: number
+  desktopIssue?: string
+  desktopConnectedAt?: number
   error?: string
 }
 export const supportsDesktop = (p?: Provider): p is 'codex' | 'deepseek' => p === 'codex' || p === 'deepseek'

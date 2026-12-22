@@ -35,9 +35,9 @@ export async function changeExtension(
       (name) => [name, readFileSync(safeChild(assets, 'integrations/deepseek/' + name))] as const,
     )
     const manifest = JSON.parse(files[0][1].toString('utf8'))
-    if (manifest.name !== packageName || manifest.version !== '0.4.0') throw Error('桌面扩展包版本不正确。')
+    if (manifest.name !== packageName || manifest.version !== '0.4.1') throw Error('桌面扩展包版本不正确。')
     const hash = digest(files.map(([, bytes]) => digest(bytes)).join('')).slice(0, 16)
-    source = ensure(safeChild(home, 'adw-desktop/extensions/0.4.0-' + hash))
+    source = ensure(safeChild(home, 'adw-desktop/extensions/0.4.1-' + hash))
     for (const [name, content] of files) {
       const target = safeChild(source, name)
       if (!existsSync(target)) writeFileSync(target, content, { flag: 'wx' })

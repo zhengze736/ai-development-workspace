@@ -131,6 +131,7 @@ export class Store {
       projectId: project.id,
       status,
       mode: input.mode,
+      ...(input.destination === 'desktop' ? { desktop: true } : {}),
       ...(task.originId ? { originId: task.originId } : {}),
       ...(task.tracking ? { tracked: true } : {}),
       ...(task.room

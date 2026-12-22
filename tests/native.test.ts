@@ -601,3 +601,51 @@ test('多客户端本地跟进独立记账，重复打开不重发也不覆盖�
     db.close()
   }
 })
+test('Codex 只重试初始化或原对话链接，始终只创建一轮消息', async () => {
+  const { runner, project, root, input, db, done } = await init()
+  try {
+    runner.codexProtocol = () => true
+    writeFileSync(join(project.path, 'first-connection-interrupted'), 'isolated')
+    const opened: string[] = []
+    runner.openApplication = async (url) => {
+      opened.push(url)
+      if (opened.length === 1) throw Error('暂时无法打开')
+    }
+    const t = await done(runner.start(input))
+    const receipt = t.attempts[0].conversation!
+    assert.equal(receipt.verified, true)
+    assert.equal(receipt.linked, true)
+    assert.equal(receipt.connectAttempt, 1)
+    assert.deepEqual(opened, [codexLink(receipt.id!), codexLink(receipt.id!)])
+    assert.equal(
+      JSON.parse(readFileSync(join(root, 'fixture-' + receipt.id + '.json'), 'utf8')).turns.length,
+      1,
+    )
+    assert.throws(() => runner.retryTask({ id: t.id, seq: 1, confirmedUnsent: true }), /无法重新发送/)
+  } finally {
+    db.close()
+  }
+})
+test('未发送的 Codex 轮次可在原任务重试，重复确认和过期编号不会创建新轮', async () => {
+  const { runner, project, root, db, input, done } = await init()
+  try {
+    const flag = join(project.path, 'no-application')
+    writeFileSync(flag, '')
+    const t = await done(runner.start(input))
+    assert.equal(t.attempts[0].conversation?.delivery, 'not-sent')
+    unlinkSync(flag)
+    runner.retryTask({ id: t.id, seq: 1 })
+    assert.throws(() => runner.retryTask({ id: t.id, seq: 1 }))
+    const current = await done(t.id)
+    assert.equal(current.attempts.length, 2)
+    assert.equal(current.attempts[1].retriedFrom, 1)
+    assert.equal(current.attempts[1].prompt, t.attempts[0].prompt)
+    const data = JSON.parse(
+      readFileSync(join(root, 'fixture-' + current.attempts[1].conversation!.id + '.json'), 'utf8'),
+    )
+    assert.equal(data.turns.length, 1)
+    assert.equal(data.turns[0].prompt, input.request)
+  } finally {
+    db.close()
+  }
+})

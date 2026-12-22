@@ -1,6 +1,7 @@
 import { MemoryPage } from './memory'
 import { AssetBank } from './asset-bank'
-import { OrcaPage } from './orca'
+import { lazy, Suspense } from 'react'
+const OrcaPage = lazy(() => import('./orca').then((m) => ({ default: m.OrcaPage })))
 import { Brain, Layers3, LibraryBig, GitBranch } from 'lucide-react'
 import { UpdateButton } from './updates'
 import { CapabilityCenter } from './catalog'
@@ -206,6 +207,11 @@ function Shell({ collapse, setCollapse }: { collapse: boolean; setCollapse: (b: 
   const currentTask = nav.screen === 'task' ? state.tasks.find((t) => t.id === nav.id) : undefined
   const provider = currentTask?.provider || draft.provider || state.options.provider
   const connection = state.connections[provider]
+  const desktopError =
+    (provider === 'deepseek' || provider === 'codex') &&
+    (currentTask?.desktop || (nav.screen === 'home' && draft.destination === 'desktop'))
+      ? connection.desktopIssue
+      : undefined
   const isAgyDraft = nav.screen === 'home' && provider === 'antigravity' && draft.destination === 'desktop'
   const counter = state.tasks.filter((t) => t.status === 'review').length
   const page = nav.screen
@@ -246,7 +252,11 @@ function Shell({ collapse, setCollapse }: { collapse: boolean; setCollapse: (b: 
       case 'delivery':
         return <DeliveryPage />
       case 'orca':
-        return <OrcaPage />
+        return (
+          <Suspense fallback={<div className="loading">正在打开 Orca 协作…</div>}>
+            <OrcaPage />
+          </Suspense>
+        )
       case 'assets':
         return <AssetBank key={(nav.id || 'list') + (nav.role || 'all') + (nav.projectId || '')} />
       case 'home':
@@ -351,22 +361,30 @@ function Shell({ collapse, setCollapse }: { collapse: boolean; setCollapse: (b: 
             className={isAgyDraft ? 'connection draft-mode' : 'connection'}
             onClick={() => go({ screen: 'settings', id: provider })}
             title={
-              isAgyDraft ? '在反重力应用内确认发送，CLI 状态见设置' : connection.error || connection.info
+              isAgyDraft
+                ? '在反重力应用内确认发送，CLI 状态见设置'
+                : desktopError || connection.error || connection.info
             }
           >
-            <i className={!isAgyDraft && connection.ready && !connection.error ? 'online' : ''} />
+            <i
+              className={
+                !isAgyDraft && !desktopError && connection.ready && !connection.error ? 'online' : ''
+              }
+            />
             {providers[provider]}{' '}
             {isAgyDraft
               ? '桌面草稿'
-              : connection.error
-                ? '需检查'
-                : connection.verifiedAt
-                  ? '已验证'
-                  : connection.ready
-                    ? provider === 'codex'
-                      ? '已登录'
-                      : '已检测'
-                    : '待连接'}
+              : desktopError
+                ? '桌面需重连'
+                : connection.error
+                  ? '需检查'
+                  : connection.verifiedAt
+                    ? '已验证'
+                    : connection.ready
+                      ? provider === 'codex'
+                        ? '已登录'
+                        : '已检测'
+                      : '待连接'}
           </button>
           {page !== 'home' && (
             <button className="btn primary compact" onClick={() => go({ screen: 'home', focus: true })}>

@@ -9,11 +9,11 @@ const dir = profile('verify')
 const project = join(dir, '旧版工程')
 const previousVersion =
   process.env.ADW_PREVIOUS_VERSION ||
-  ['0.9.0', '0.8.0', '0.7.0', '0.6.0', '0.5.0'].find((v) =>
+  ['0.10.0', '0.9.0', '0.8.0', '0.7.0', '0.6.0', '0.5.0'].find((v) =>
     existsSync('delivery/' + v + '/win-unpacked/AI Development Workspace.exe'),
   ) ||
   '0.7.0'
-assert.match(previousVersion, /^0\.[56789]\.0$/)
+assert.match(previousVersion, /^0\.(?:[5-9]|10)\.0$/)
 const previous = resolve('delivery/' + previousVersion + '/win-unpacked/AI Development Workspace.exe')
 const current = process.env.ADW_EXE
 const config = join(dir, 'state/workspace.sqlite')

@@ -67,6 +67,7 @@ function navigator(ctx) {
   })
   return {
     reveal(sessionId, signal) {
+      signal.throwIfAborted()
       return new Promise((resolve, reject) => {
         const ticket = randomUUID()
         const stop = () => finish(false)
@@ -114,7 +115,7 @@ function validate(data) {
     fail('请检查消息内容与权限。')
   return realpathSync.native(data.cwd)
 }
-async function run(ctx, nav, data, send, signal) {
+async function run(ctx, nav, data, send, signal, submitting) {
   const cwd = validate(data)
   const workspace =
     data.action === 'start'
@@ -129,6 +130,7 @@ async function run(ctx, nav, data, send, signal) {
       : data.session
   if (!validId(sessionId) || !workspace.sessionIds.includes(sessionId))
     fail('该会话不属于当前 DeepSeek 工作区。请回到原项目查看。')
+  signal.throwIfAborted()
   send({ type: 'session', id: sessionId, workspace: workspace.id })
   await nav.reveal(sessionId, signal)
   send({ type: 'visible' })
@@ -146,7 +148,7 @@ async function run(ctx, nav, data, send, signal) {
   const preset = data.mode === 'analyze' ? 'read-only' : 'workspace-write'
   ctx.permissionPresets.resolve(preset)
   ctx.permissionPresets.set(agent.session, preset)
-  const requestId = randomUUID()
+  const requestId = data.deliveryId || randomUUID()
   let started = false,
     ended = false,
     answer = '',
@@ -179,6 +181,7 @@ async function run(ctx, nav, data, send, signal) {
   signal.addEventListener('abort', abort, { once: true })
   try {
     signal.throwIfAborted()
+    submitting()
     const accepted = await ctx.sessionController.prompt(
       { sessionId, requestId, mode: 'queue', content: [{ type: 'text', text: data.message }] },
       signal,
@@ -207,60 +210,173 @@ export function apply(ctx) {
     const file = join(target, 'connection.json')
     const connections = new Set()
     const busy = new Set()
+    // One in-memory record per authorized operation. Reconnects subscribe to its
+    // events only. Prompts are not retained or put into the connection file.
+    const requests = new Map()
+    const operationId = (value) =>
+      typeof value === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)
     const server = createServer((socket) => {
       connections.add(socket)
-      const abort = new AbortController()
+      const challenge = randomUUID()
+      let subscribed,
+        received = false
+      const send = (data) => {
+        if (!socket.destroyed && socket.writable && !socket.writableEnded)
+          socket.write(JSON.stringify(data) + '\n')
+      }
+      const end = () => {
+        if (!socket.destroyed && !socket.writableEnded) socket.end()
+      }
+      const attach = (record) => {
+        subscribed = record
+        clearTimeout(record.grace)
+        for (const event of record.events) send(event)
+        if (record.done) end()
+        else record.sinks.set(socket, send)
+      }
       socket.on('error', () => socket.destroy())
       socket.on('close', () => {
         connections.delete(socket)
-        abort.abort()
+        const entry = subscribed
+        if (!entry) return
+        entry.sinks.delete(socket)
+        if (entry.sinks.size || entry.done) return
+        // No model work has been handed off yet. Do not issue a late prompt.
+        if (!entry.submitted || !entry.key) entry.controller.abort()
+        else entry.grace = setTimeout(() => entry.controller.abort(), 15000)
       })
-      const challenge = randomUUID()
-      const send = (d) => {
-        if (!socket.destroyed) socket.write(JSON.stringify(d) + '\n')
-      }
-      send({ challenge, proof: proof(secret, 'dsh:' + challenge) })
+      send({ challenge, proof: proof(secret, 'dsh:' + challenge), reconnect: 1 })
       socket.setTimeout(6500, () => socket.destroy())
       const input = createInterface({ input: socket })
-      let received = false
+      input.on('error', () => socket.destroy())
       input.on('line', async (line) => {
-        if (received || line.length > 1200000) return socket.destroy()
+        if (line.length > 1200000) return socket.destroy()
+        if (received) {
+          try {
+            if (subscribed?.key && JSON.parse(line).cancel === subscribed.key) subscribed.controller.abort()
+          } catch {
+            /* a malformed second packet cannot start a turn */
+          }
+          return
+        }
         received = true
-        let lock
+        let lock, entry
         try {
           const { signature, payload } = JSON.parse(line)
           const mac = proof(secret, 'adw:' + challenge + ':' + payload)
-          if (!/^[a-f0-9]{64}$/.test(signature) || !timingSafeEqual(Buffer.from(mac), Buffer.from(signature)))
+          if (
+            typeof payload !== 'string' ||
+            typeof signature !== 'string' ||
+            !/^[0-9a-f]{64}$/.test(signature) ||
+            !timingSafeEqual(Buffer.from(mac), Buffer.from(signature))
+          )
             return socket.destroy()
           const data = JSON.parse(payload)
+          socket.setTimeout(0)
+          const key = data.deliveryId
+          if (key !== undefined && !operationId(key)) return socket.destroy()
+          if (data.action === 'watch') {
+            const current = key && requests.get(key)
+            if (
+              !current ||
+              data.message !== undefined ||
+              typeof data.cwd !== 'string' ||
+              !isAbsolute(data.cwd) ||
+              /^[\\/]{2}/.test(data.cwd) ||
+              realpathSync.native(data.cwd).toLowerCase() !== current.path
+            ) {
+              send({ type: 'error', message: '没有可续接的本轮回执，请直接核对原对话。' })
+              end()
+              return
+            }
+            attach(current)
+            return
+          }
           const path = validate(data).toLowerCase()
+          if (key && requests.has(key)) {
+            send({ type: 'error', message: '该请求已经登记，请核对原对话，未再次执行。' })
+            end()
+            return
+          }
           if (data.action !== 'open') {
-            if (busy.has(path)) fail('此项目已有 DeepSeek 请求。')
+            if (busy.has(path)) fail('此项目已有 DeepSeek 请求，请稍后再试。')
+            if (requests.size >= 64) fail('当前请求较多，请在一分钟后重新发送。')
             busy.add(path)
             lock = path
           }
-          socket.setTimeout(0)
-          await run(ctx, nav, data, send, abort.signal)
-          send({ type: 'done' })
+          entry = {
+            path,
+            key,
+            events: [],
+            sinks: new Map(),
+            controller: new AbortController(),
+            submitted: false,
+            done: false,
+          }
+          if (key) requests.set(key, entry)
+          attach(entry)
+          const emit = (event) => {
+            if (entry.done) return
+            entry.events.push(event)
+            for (const notify of entry.sinks.values()) notify(event)
+          }
+          try {
+            await run(ctx, nav, data, emit, entry.controller.signal, () => {
+              entry.submitted = true
+            })
+            emit({ type: 'done' })
+          } catch (err) {
+            emit({
+              type: 'error',
+              submitted: entry.submitted,
+              message: err?.publicReason || 'DeepSeek 扩展未能完成请求。请查看原应用及扩展版本。',
+            })
+          }
         } catch (err) {
           send({
             type: 'error',
-            message: err.publicReason || 'DeepSeek 扩展未能完成请求。请查看原应用及扩展版本。',
+            submitted: !!entry?.submitted,
+            message: err?.publicReason || '请核对本机工程和桌面扩展。',
           })
+          end()
         } finally {
           if (lock) busy.delete(lock)
-          socket.end()
+          if (entry) {
+            entry.done = true
+            clearTimeout(entry.grace)
+            for (const peer of entry.sinks.keys()) if (peer.writable && !peer.writableEnded) peer.end()
+            entry.sinks.clear()
+            if (entry.key) entry.expiry = setTimeout(() => requests.delete(entry.key), 45000)
+          }
         }
       })
     })
+    server.on('error', () => {
+      for (const socket of connections) socket.destroy()
+    })
     server.listen('\\\\.\\pipe\\adw-dsh-' + id, () => {
       const tmp = join(target, id + '.tmp')
-      writeFileSync(tmp, JSON.stringify({ id, secret, version: 1 }), { flag: 'wx', mode: 0o600 })
-      renameSync(tmp, file)
+      try {
+        writeFileSync(tmp, JSON.stringify({ id, secret, version: 1 }), { flag: 'wx', mode: 0o600 })
+        renameSync(tmp, file)
+      } catch {
+        try {
+          unlinkSync(tmp)
+        } catch {
+          /* no partial connection */
+        }
+        server.close()
+      }
     })
     return () => {
       for (const socket of connections) socket.destroy()
-      server.close()
+      for (const entry of requests.values()) {
+        clearTimeout(entry.expiry)
+        clearTimeout(entry.grace)
+        entry.controller.abort()
+      }
+      requests.clear()
+      if (server.listening) server.close()
       nav.dispose()
       try {
         if (JSON.parse(readFileSync(file, 'utf8')).id === id) unlinkSync(file)

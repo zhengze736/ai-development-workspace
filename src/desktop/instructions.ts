@@ -140,7 +140,10 @@ export function buildPrompt(task: Task, a: Attempt, workflow = '') {
         ' 具名导入并在实际改动的业务文件中用 JSX 或 Vue script setup 模板渲染。说明文件行号和运行结果。',
     ),
     !desktop && context ? '上轮记录（摘要）。先核对当前磁盘状态，从断点继续，不要盲目重做。\n' + context : '',
-    !desktop || (a.seq > 1 && !task.attempts.some((x) => x.seq < a.seq && x.conversation?.sent))
+    !desktop ||
+    (a.seq > 1 &&
+      task.input.request !== a.prompt &&
+      !task.attempts.some((x) => x.seq < a.seq && x.conversation?.sent))
       ? '原始需求\n' + task.input.request
       : '',
     desktop && task.input.acceptance.length === 1 && task.input.acceptance[0] === task.input.request
@@ -162,7 +165,8 @@ export async function prepare(task: Task, a: Attempt, library: Library, node: st
   const path = builtPath(library.source, primarySeed())
   const job = join(a.dir, '任务单.json')
   const folder = join(a.dir, '工作流验收')
-  const request = task.input.request + (a.seq > 1 ? '\n本轮补充\n' + a.prompt : '')
+  const request =
+    task.input.request + (a.seq > 1 && a.prompt !== task.input.request ? '\n本轮补充\n' + a.prompt : '')
   save(
     job,
     JSON.stringify(

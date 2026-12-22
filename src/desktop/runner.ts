@@ -10,7 +10,8 @@ import type { MemoryHit, Selection, ProjectSetup } from '../shared/knowledge'
 import { Providers, modelName } from './providers'
 import { providers, supportsDesktop, roleLabel } from '../shared/workspace'
 import { runCodexDesktop } from './codex-desktop'
-import { runDeepSeekDesktop } from './deepseek-desktop'
+import { runDeepSeekDesktop, probeDeepSeekDesktop } from './deepseek-desktop'
+import { retryPolicy } from '../shared/retry'
 import { type DesktopJob, type OpenApplication, codexLink } from './desktop-job'
 import { Collaboration, checkKnowledgeIntegrity } from './collaboration'
 import { Delivery } from './delivery'
@@ -81,6 +82,28 @@ export class Runner {
   openApplication: OpenApplication = async () => {
     throw Error('当前环境没有连接桌面应用。')
   }
+  launchDeepSeek?: () => Promise<boolean>
+  private desktopProbe?: Promise<string>
+  probeDesktop() {
+    if (this.desktopProbe) return this.desktopProbe
+    const info = this.providers.connections.deepseek
+    this.desktopProbe = probeDeepSeekDesktop(this.openApplication, this.launchDeepSeek)
+      .then((reply) => {
+        info.desktopIssue = undefined
+        info.desktopConnectedAt = Date.now()
+        return reply
+      })
+      .catch((e) => {
+        info.desktopIssue = errorText(e)
+        info.desktopConnectedAt = undefined
+        throw e
+      })
+      .finally(() => {
+        this.desktopProbe = undefined
+        this.notify('')
+      })
+    return this.desktopProbe
+  }
   async openConversation(id: string, seq: number) {
     const t = this.db.task(id)
     const receipt =
@@ -108,6 +131,7 @@ export class Runner {
           timeout: 40000,
           signal: AbortSignal.timeout(45000),
           open: this.openApplication,
+          launchDeepSeek: this.launchDeepSeek,
           progress: () => {},
           log: () => {},
         },
@@ -338,6 +362,17 @@ export class Runner {
     this.launch(t, input.request, false, memory)
     return id
   }
+  retryTask(data: import('../shared/model').Commands['retryTask'][0]) {
+    const t = this.db.task(data.id)
+    const last = t.attempts.at(-1)
+    const policy = retryPolicy(t, last)
+    if (!last || last.seq !== data.seq || !policy || this.live.has(t.id) || running(last.pid))
+      throw Error('这轮无法重新发送。请刷新记录，核对原对话和工程改动。')
+    if (policy === 'verify' && data.confirmedUnsent !== true)
+      throw Error('请先确认原客户端没有执行本轮消息。')
+    if (t.input.script && !data.approval) throw Error('请重新核对项目脚本。')
+    this.continue(t.id, last.prompt, data.approval, false, t.input.provider, data.recall, last.seq)
+  }
   continue(
     id: string,
     message: string,
@@ -345,6 +380,7 @@ export class Runner {
     recheck = false,
     provider?: Input['provider'],
     selection?: Selection,
+    retry?: number,
   ) {
     const t = this.db.task(id)
     if (t.group || t.room) throw Error('请从协作详情继续。')
@@ -366,7 +402,8 @@ export class Runner {
     if (t.input.destination === 'desktop' && provider && provider !== t.input.provider)
       throw Error('原生对话绑定了应用。如需更换，请新建任务。')
     const prompt =
-      field(message, 4000, '补充内容', true) || '核对当前改动与上轮结果，继续原需求，完成剩余检查。'
+      field(message, retry ? 11000 : 4000, '补充内容', true) ||
+      '核对当前改动与上轮结果，继续原需求，完成剩余检查。'
     if (redact(prompt) !== prompt) throw Error('请勿在补充内容中输入凭据。')
     if (!recheck && provider) {
       if (!Object.hasOwn(providers, provider)) throw Error('执行器无效。')
@@ -391,7 +428,7 @@ export class Runner {
             { ...t.input, request: (t.input.request + '\n' + message).trim() },
             selection,
           )
-    this.launch(t, prompt, recheck, memory)
+    this.launch(t, prompt, recheck, memory, retry)
   }
   pause(id: string) {
     const job = this.live.get(id)
@@ -406,13 +443,14 @@ export class Runner {
     jobs.forEach((job) => job.controller.abort())
     await Promise.allSettled(jobs.map((job) => job.promise))
   }
-  private newRound(t: Task, prompt: string, recheck: boolean, repair?: number) {
+  private newRound(t: Task, prompt: string, recheck: boolean, repair?: number, retriedFrom?: number) {
     const seq = t.attempts.length + 1
     const dir = ensure(safeChild(t.dir, '第' + String(seq).padStart(2, '0') + '轮'))
     const previous = t.attempts.at(-1)
     const current: Attempt = {
       dir,
       ...(repair ? { repair } : {}),
+      ...(retriedFrom ? { retriedFrom } : {}),
       provider: t.input.provider || 'codex',
       model: modelName(this.providers.options, t.input.provider || 'codex'),
       seq,
@@ -438,9 +476,10 @@ export class Runner {
     this.commit(t)
     return current
   }
-  private launch(t: Task, prompt: string, recheck: boolean, memory: MemoryHit[]) {
+  private launch(t: Task, prompt: string, recheck: boolean, memory: MemoryHit[], retry?: number) {
     const controller = new AbortController()
-    let current = this.newRound(t, prompt, recheck)
+    let current = this.newRound(t, prompt, recheck, undefined, retry)
+    if (retry) this.db.log(t.id, current.seq, '已确认重新发送第 ' + retry + ' 轮原文，重新核对工程和资料权限')
     const series: { first?: Snapshot } = {}
     const perform = async () => {
       for (;;) {
@@ -569,7 +608,12 @@ export class Runner {
       if (!supportsDesktop(ai)) throw Error('当前 AI 未提供桌面会话入口。')
       const previous = t.attempts.slice(0, -1).findLast((x) => x.conversation?.id)?.conversation
       if (previous && previous.provider !== ai) throw Error('原对话不属于当前应用。')
-      a.conversation = { provider: ai, id: previous?.id, workspace: previous?.workspace }
+      a.conversation = {
+        provider: ai,
+        id: previous?.id,
+        workspace: previous?.workspace,
+        delivery: 'connecting',
+      }
       this.commit(t)
       const job: DesktopJob = {
         engine,
@@ -586,6 +630,7 @@ export class Runner {
         timeout: options.minutes * 60000,
         signal,
         open: this.openApplication,
+        launchDeepSeek: this.launchDeepSeek,
         log,
         run: this.run,
         progress: (patch) => {
@@ -597,7 +642,20 @@ export class Runner {
           this.db.saveTask(t)
         },
       }
-      return ai === 'codex' ? runCodexDesktop(job) : runDeepSeekDesktop(job)
+      const info = this.providers.connections[ai]
+      try {
+        const answer = await (ai === 'codex' ? runCodexDesktop(job) : runDeepSeekDesktop(job))
+        info.desktopConnectedAt = Date.now()
+        info.desktopIssue = undefined
+        return answer
+      } catch (error) {
+        if (a.conversation.delivery === 'connecting') a.conversation.delivery = 'not-sent'
+        if (!signal.aborted && !a.conversation.occupied && !a.conversation.sent) {
+          info.desktopIssue = errorText(error)
+          info.desktopConnectedAt = undefined
+        }
+        throw error
+      }
     }
     let before: Snapshot | undefined
     let compared = false
